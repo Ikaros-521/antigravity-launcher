@@ -142,6 +142,25 @@
       <div class="copy-bar" id="copyBar"></div>
     </div>
     <div class="env-grid" id="envGrid"></div>
+    <div class="args-block">
+      <div class="env-header">
+        <div class="etiquette">LAUNCH ARGS<span class="cn" data-i18n="g.args">／ 启动参数（仅桌面端）</span></div>
+        <span class="pf-toggle" id="cdpToggle" role="switch" aria-checked="false" data-i18n-title="args.cdpTip">
+          <i aria-hidden="true"></i><b data-i18n="args.cdp">CDP 调试</b>
+        </span>
+      </div>
+      <div class="ch-form args-form">
+        <input class="input mono" id="argsInput" type="text" data-i18n-ph="args.placeholder" spellcheck="false">
+        <button type="button" class="btn" id="argsApply" data-i18n="apply">写入</button>
+        <button type="button" class="btn ghost" id="argsClear" data-i18n="clear">清除</button>
+      </div>
+      <div class="args-preview-row">
+        <span class="args-preview-label" data-i18n="args.preview">最终启动参数</span>
+        <div class="args-preview mono" id="argsPreview">—</div>
+        <button type="button" class="btn-copy" id="argsCopy" data-i18n="args.copy">复制</button>
+      </div>
+      <p class="env-note args-note" data-i18n="args.onlyDesktop"></p>
+    </div>
     <p class="env-note" data-i18n="envNote"></p>
   </section>
 

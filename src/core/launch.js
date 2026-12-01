@@ -306,12 +306,58 @@ function raiseWindow(pid, appName, onResult) {
   }
 }
 
-async function launch(ep, targetPath, onRaise, onSpawn) {
+// Shell-style split for the user's extra-args string: whitespace separates
+// flags, and "…"/'…' groups keep spaces inside a single argument. spawn()
+// receives the result as a raw argv array, so nothing is re-quoted here and
+// an unterminated quote simply runs to the end of the string.
+function parseExtraArgs(str) {
+  const out = [];
+  const s = String(str || '');
+  let cur = '';
+  let quote = null;
+  let has = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+    } else if (ch === '"' || ch === '\'') {
+      quote = ch;
+      has = true;
+    } else if (/\s/.test(ch)) {
+      if (has) { out.push(cur); cur = ''; has = false; }
+    } else {
+      cur += ch;
+      has = true;
+    }
+  }
+  if (has) out.push(cur);
+  return out;
+}
+
+// The full argv handed to the desktop client, in launch order: proxy flags
+// first, then the CDP debug flags, then whatever the user appended last (a
+// later duplicate of a Chromium switch wins, so appending lets the user
+// override any of the above deliberately).
+function buildLaunchArgs(ep, { cdpDebug = false, extraArgs = '' } = {}) {
+  const args = [];
+  if (ep) {
+    args.push(
+      `--proxy-server=http://${ep.host}:${ep.port}`,
+      '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
+    );
+  }
+  // Port 0 = ephemeral: Chromium picks a free port and writes it to
+  // <user-data-dir>\DevToolsActivePort, which CDP clients such as
+  // agy-capsule read to attach. Binding to loopback only.
+  if (cdpDebug) args.push('--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1');
+  args.push(...parseExtraArgs(extraArgs));
+  return args;
+}
+
+async function launch(ep, targetPath, opts, onRaise, onSpawn) {
   const env = { ...process.env, ...buildEnv(ep) };
-  const args = [
-    `--proxy-server=http://${ep.host}:${ep.port}`,
-    '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
-  ];
+  const args = buildLaunchArgs(ep, opts);
   const child = spawn(targetPath, args, {
     env,
     cwd: path.dirname(targetPath),
@@ -332,17 +378,17 @@ async function launch(ep, targetPath, onRaise, onSpawn) {
   // spawn() reports ENOENT etc. on the next tick, so read it after a short
   // settle instead of claiming success before the event can land.
   await new Promise(r => setTimeout(r, 400));
-  if (spawnError) return { pid: child.pid, spawnError };
+  if (spawnError) return { pid: child.pid, spawnError, args };
   // A client that quits within a second never drew a window. In practice that is
   // Electron's single-instance lock — another copy still owns the profile, so the
   // new one forwards its argv and exits 0. Report it instead of calling it a
   // successful launch, which otherwise leaves the user staring at a green UI and
   // no window.
   await new Promise(r => setTimeout(r, 900));
-  if (exitInfo) return { pid: child.pid, spawnError: null, earlyExit: exitInfo };
+  if (exitInfo) return { pid: child.pid, spawnError: null, earlyExit: exitInfo, args };
   const appName = path.basename(path.dirname(path.dirname(targetPath)), '.app');
   raiseWindow(child.pid, appName, msg => { if (onRaise) onRaise(msg); });
-  return { pid: child.pid, spawnError: null };
+  return { pid: child.pid, spawnError: null, args };
 }
 
 function openTerminal({ type = 'powershell', workDir, ep, runCommand }) {
@@ -436,5 +482,6 @@ function launchCli(ep, cliPath, { type, workDir } = {}) {
 module.exports = {
   listProcesses, pickRunning, pickCliSessions, processStartEpoch,
   killInstances, buildEnv, buildProxyCommands, openTerminal, launchCli, launch, urlFor, redact, raiseWindow,
+  parseExtraArgs, buildLaunchArgs,
   NO_PROXY_VALUE,
 };

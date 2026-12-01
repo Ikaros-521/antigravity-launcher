@@ -47,6 +47,8 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 3. **检查残留实例 / 显示启动状态** — CH03 实时反映目标是否在运行。经本工具启动的桌面端显示「已启动」，关掉启动器再打开也认得（记下 PID，并核对进程的真实启动时间，因为 Windows 会复用 PID）；不是经本工具启动的实例亮红并给出终止按钮，不会假装启动成功。实例退出后自动回到「未启动」。CLI tab 只把运行中的 agy 进程数当作信息显示，不阻塞启动。
 4. **前置校验（默认开启，可关闭）** — 启动前在同一代理上真实请求一次 `https://www.google.com/generate_204`（TLS 证书校验原样保留）。握手成功只证明本地代理"接受了请求"，不保证它真的能通到 Google——节点失效、订阅过期时照样能骗过握手探测。校验失败自动重试一次，仍不通就取消启动并说明原因；用启动条右侧的「校验」开关关闭。
 5. **启动** — 注入 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 及小写变体，附带 `--proxy-server` 把 Chromium 层也钉在同一端点，然后拉起进程。界面下方会预览将要写入的完整变量表。
+6. **自定义启动参数（仅桌面端）** — 「INJECTION MAP」区下半段的「LAUNCH ARGS」里可以直接追加任意 Chromium/Electron 开关（支持引号包裹含空格的值），写入后即记住，并与代理参数一起在只读预览里展示最终生效的完整命令行；重复的开关以后写的为准，想覆盖内置代理参数也可以。
+7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/lingmoe404/agy-capsule) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
 
 以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，找不到可手动指定）。两边可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
 
@@ -57,6 +59,8 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 到 [Releases](https://github.com/Ikaros-521/antigravity-launcher/releases) 下载对应平台的安装包，装好直接运行即可，不需要装 Node。
 
 打开后自动完成探测，三条通道全绿即可点底部启动条。代理端口非典型时用「手动指定」填 `http://127.0.0.1:12345` 或 `socks5://127.0.0.1:12345`。启动条右侧的「校验」开关控制启动前的 Google 可达性检查（默认开启，选择会记住）。通道区上方的「桌面版 / CLI」切换决定启动目标，每次打开都停在桌面版，两边通道状态与启动状态相互独立。
+
+需要给 Antigravity 传额外启动参数（比如让 agy-capsule 之类的 CDP 插件连上），打开「LAUNCH ARGS」区：勾选「CDP 调试」一键追加 `--remote-debugging-port=0`，或在输入框里写任意参数后点「写入」，下方会实时预览最终生效的完整命令行。这些设置只影响桌面端，改动立即保存。
 
 macOS 首次打开需要手动放行一次，见 [Gatekeeper](#macos-放行--gatekeeper)。
 

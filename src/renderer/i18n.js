@@ -140,6 +140,18 @@ const DICT = {
     'err.stale': '必须先完全退出旧实例，环境变量无法注入已运行的进程',
     'err.blockedStale': 'CH03 阻塞：检测到残留实例，请先「终止残留实例」或手动完全退出',
     'err.blockedProxy': 'CH01 阻塞：没有可用代理端点，启动只会复现直连失败',
+
+    'g.args': '启动参数（仅桌面端）',
+    'args.cdp': 'CDP 调试',
+    'args.cdpTip': '追加 --remote-debugging-port=0 --remote-debugging-address=127.0.0.1 启动：Chromium 会生成 DevToolsActivePort 文件，agy-capsule 等 CDP 插件即可注入 UI',
+    'args.placeholder': '追加的启动参数，如 --lang=zh-CN --disable-gpu',
+    'args.preview': '最终启动参数',
+    'args.copy': '复制',
+    'args.onlyDesktop': '追加参数仅对桌面端生效；CLI 在终端里运行，走环境变量注入。代理参数由本工具管理，重复的开关以后写的为准',
+    'log.args': '启动参数：{args}',
+    'log.argsSaved': '自定义启动参数已保存',
+    'log.cdpOn': 'CDP 调试已开启：下次启动桌面端将注入 --remote-debugging-port=0',
+    'log.cdpOff': 'CDP 调试已关闭',
   },
   en: {
     subtitle: 'PROCESS-LOCAL PROXY INJECTOR',
@@ -275,6 +287,18 @@ const DICT = {
     'err.stale': 'quit the old instance first — env vars cannot be injected into a running process',
     'err.blockedStale': 'CH03 blocked: stale instance detected, quit it first',
     'err.blockedProxy': 'CH01 blocked: no usable proxy, launching would only reproduce direct-connection failure',
+
+    'g.args': '',
+    'args.cdp': 'CDP debug',
+    'args.cdpTip': 'Appends --remote-debugging-port=0 --remote-debugging-address=127.0.0.1: Chromium writes DevToolsActivePort so CDP plugins such as agy-capsule can inject their UI',
+    'args.placeholder': 'Extra launch flags, e.g. --lang=en-US --disable-gpu',
+    'args.preview': 'Effective argv',
+    'args.copy': 'Copy',
+    'args.onlyDesktop': 'Extra flags apply to the desktop client only; the CLI runs in your own terminal and is configured via env vars. Proxy flags are managed here; a later duplicate switch wins',
+    'log.args': 'Launch args: {args}',
+    'log.argsSaved': 'Custom launch args saved',
+    'log.cdpOn': 'CDP debug on: the next desktop launch injects --remote-debugging-port=0',
+    'log.cdpOff': 'CDP debug off',
   },
 };
 

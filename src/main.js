@@ -143,10 +143,20 @@ function createWindow() {
   });
 }
 
+// What the next desktop launch would pass, for the renderer's read-only
+// preview. The verified best endpoint is preferred; before a scan has run the
+// saved proxy URL is parsed directly, which yields the same host:port the
+// flags need without touching the network.
+function previewLaunchArgs() {
+  const ep = lastBestProxy || (cfg.data.proxyUrl ? proxy.parseProxyUrl(cfg.data.proxyUrl) : null);
+  return launch.buildLaunchArgs(ep, { cdpDebug: cfg.data.cdpDebug, extraArgs: cfg.data.extraArgs });
+}
+
 ipcMain.handle('boot', () => ({
   platform: process.platform,
   appVersion: app.getVersion(),
   config: cfg.data,
+  launchArgs: previewLaunchArgs(),
   name: APP_NAME,
   cliTarget: resolveCliTarget(),
   state: win ? winState() : { maximized: false, fullscreen: false, minimized: false, visible: true },
@@ -241,7 +251,10 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
     return { ok: true, cli: true, sessions, own, endpoint: launch.redact(best), kind: best.kind };
   }
 
-  const res = await launch.launch(best, target.path,
+  const res = await launch.launch(best, target.path, {
+    cdpDebug: cfg.data.cdpDebug,
+    extraArgs: cfg.data.extraArgs,
+  },
     msg => log('sys', 'log.raised', { msg }),
     pid => { launchedDesktop = { pid, at: Date.now(), bootAt: bootTime(), verified: true }; });
   if (res.spawnError) {
@@ -256,6 +269,7 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
     return { ok: false, errKey: 'err.earlyExit', earlyExit: res.earlyExit, running };
   }
   log('ok', 'log.launched', { pid: res.pid, ep: launch.redact(best) });
+  if (res.args && res.args.length) log('sys', 'log.args', { args: res.args.join(' ') });
   // Kept across restarts: a launcher reopened later still knows this client is
   // the proxied one, and does not offer to kill it as a stale instance.
   const { pid, at, bootAt } = launchedDesktop;
@@ -399,6 +413,20 @@ ipcMain.handle('set-preflight', (e, on) => {
   cfg.set({ preflight: !!on });
   log('ok', on ? 'log.preflightOn' : 'log.preflightOff');
   return cfg.data.preflight;
+});
+
+// Partial patch of the desktop launch-args settings; either field may be
+// omitted to change only the other. Returns the refreshed preview so the
+// renderer never re-derives the argv itself.
+ipcMain.handle('set-launch-args', (e, patch = {}) => {
+  const next = {
+    cdpDebug: patch.cdpDebug === undefined ? !!cfg.data.cdpDebug : !!patch.cdpDebug,
+    extraArgs: patch.extraArgs === undefined ? String(cfg.data.extraArgs || '') : String(patch.extraArgs),
+  };
+  cfg.set(next);
+  log('ok', next.cdpDebug ? 'log.cdpOn' : 'log.cdpOff');
+  if (patch.extraArgs !== undefined) log('ok', 'log.argsSaved');
+  return previewLaunchArgs();
 });
 
 ipcMain.handle('open-external', (e, url) => {

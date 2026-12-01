@@ -21,6 +21,8 @@ const els = {
   proxyApply: $('proxyApply'), proxyClear: $('proxyClear'),
   launchBar: $('launchBar'), lbKey: $('lbKey'), lbCn: $('lbCn'), lbTarget: $('lbTarget'),
   preflightToggle: $('preflightToggle'),
+  cdpToggle: $('cdpToggle'), argsInput: $('argsInput'), argsApply: $('argsApply'),
+  argsClear: $('argsClear'), argsPreview: $('argsPreview'), argsCopy: $('argsCopy'),
   consoleBody: $('consoleBody'), envGrid: $('envGrid'),
   plateCn: $('plateCn'), btnMax: $('btnMax'), btnFull: $('btnFull'),
   btnAbout: $('btnAbout'), aboutModal: $('aboutModal'), btnAboutClose: $('btnAboutClose'), aboutVersion: $('aboutVersion'),
@@ -55,6 +57,9 @@ const state = {
     cli: { target: null, sessions: [], own: [], bar: { ...idleBar, params: {} } },
   },
   tab: 'desktop',
+  // The desktop client's effective argv, computed in the main process and
+  // kept here only for the read-only preview line.
+  launchArgs: [],
   ipInfo: { direct: null, proxy: null },
   pings: [],
   diagnosing: false,
@@ -395,6 +400,12 @@ function renderTunnel() {
   }
 }
 
+// One line under the args form showing exactly what the next desktop launch
+// would receive — the same array the main process builds and passes to spawn.
+function renderLaunchArgs() {
+  els.argsPreview.textContent = state.launchArgs.length ? state.launchArgs.join(' ') : '—';
+}
+
 function renderEnv() {
   const b = state.best;
   const http = b && `http://${b.host}:${b.port}`;
@@ -477,7 +488,7 @@ function renderAdaptiveButtons() {
 }
 
 function repaint() {
-  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); syncTargetSeg(); renderBar(); renderEnv();
+  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
   renderAdaptiveButtons();
   applyWinState(winFlags);
   repaintLogs();
@@ -680,6 +691,27 @@ els.proxyClear.addEventListener('click', async () => {
 });
 els.proxyInput.addEventListener('keydown', e => { if (e.key === 'Enter') els.proxyApply.click(); });
 
+/* --- launch args (desktop target only) ------------------------------------- */
+
+els.cdpToggle.addEventListener('click', async e => {
+  e.stopPropagation();
+  const next = els.cdpToggle.getAttribute('aria-checked') !== 'true';
+  els.cdpToggle.setAttribute('aria-checked', String(next));
+  state.launchArgs = await window.launcher.setLaunchArgs({ cdpDebug: next });
+  renderLaunchArgs();
+});
+els.argsApply.addEventListener('click', async () => {
+  state.launchArgs = await window.launcher.setLaunchArgs({ extraArgs: els.argsInput.value });
+  renderLaunchArgs();
+});
+els.argsClear.addEventListener('click', async () => {
+  els.argsInput.value = '';
+  state.launchArgs = await window.launcher.setLaunchArgs({ extraArgs: '' });
+  renderLaunchArgs();
+});
+els.argsInput.addEventListener('keydown', e => { if (e.key === 'Enter') els.argsApply.click(); });
+els.argsCopy.addEventListener('click', () => copyText(els.argsPreview.textContent, els.argsCopy, 'Launch Args'));
+
 document.querySelectorAll('.winctl button').forEach(b =>
   b.addEventListener('click', () => window.launcher.win(b.dataset.act)));
 
@@ -700,6 +732,10 @@ document.querySelectorAll('.winctl button').forEach(b =>
   els.aboutVersion.textContent = `v${info.appVersion}`;
   if (info.config.proxyUrl) els.proxyInput.value = info.config.proxyUrl;
   els.preflightToggle.setAttribute('aria-checked', String(info.config.preflight !== false));
+  els.cdpToggle.setAttribute('aria-checked', String(!!info.config.cdpDebug));
+  els.argsInput.value = info.config.extraArgs || '';
+  state.launchArgs = info.launchArgs || [];
+  renderLaunchArgs();
   state.profiles.cli.target = info.cliTarget || null;
   // Always opens on the desktop client; the tab is a per-session choice.
   syncTargetSeg();

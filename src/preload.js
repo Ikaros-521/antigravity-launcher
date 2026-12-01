@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('launcher', {
   getProxyCommands: () => ipcRenderer.invoke('get-proxy-commands'),
   setProxy: url => ipcRenderer.invoke('set-proxy', url),
   setPreflight: on => ipcRenderer.invoke('set-preflight', on),
+  setLaunchArgs: patch => ipcRenderer.invoke('set-launch-args', patch),
   openExternal: url => ipcRenderer.invoke('open-external', url),
   win: action => ipcRenderer.send('win', action),
   onLog: fn => on('log', fn),

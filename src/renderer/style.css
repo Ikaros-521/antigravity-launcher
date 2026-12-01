@@ -265,6 +265,18 @@ code { font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
 .env-cell.off span { color: var(--ink-faint); }
 .env-note { margin-top: auto; padding-top: 10px; font-size: 9.5px; line-height: 1.6; color: var(--ink-dim); }
 
+/* launch args (desktop) ----------------------------------------------------- */
+.args-block { margin-top: 11px; padding-top: 11px; border-top: 1px dashed var(--line-strong);
+  display: flex; flex-direction: column; gap: 9px; -webkit-app-region: no-drag; }
+.args-block .env-header { margin-bottom: 0; }
+.args-form { margin-top: 0; padding-top: 0; border-top: 0; }
+.args-preview-row { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.args-preview-label { flex: 0 0 auto; padding-top: 4px; font: 500 9px var(--font-display);
+  letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+.args-preview { flex: 1; min-width: 0; font-size: 10px; line-height: 1.6; color: var(--amber);
+  word-break: break-all; }
+.args-note { margin-top: 0; padding-top: 0; }
+
 /* launch bar --------------------------------------------------------------- */
 .launchbar {
   grid-area: launch; cursor: pointer; text-align: left; color: var(--ink);
