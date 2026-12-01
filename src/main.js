@@ -159,6 +159,9 @@ ipcMain.handle('boot', () => ({
   launchArgs: previewLaunchArgs(),
   name: APP_NAME,
   cliTarget: resolveCliTarget(),
+  // The directory an unset CH04 falls back to, so the card can say what
+  // "default" actually means instead of leaving the user to guess.
+  defaultWorkDir: launch.defaultWorkDir(),
   state: win ? winState() : { maximized: false, fullscreen: false, minimized: false, visible: true },
 }));
 
@@ -327,6 +330,18 @@ ipcMain.handle('choose-work-dir', async () => {
   cfg.set({ workDir: chosen });
   log('ok', 'log.workDirSet', { path: chosen });
   return chosen;
+});
+
+ipcMain.handle('clear-work-dir', () => {
+  cfg.set({ workDir: null });
+  log('ok', 'log.workDirCleared', { path: launch.defaultWorkDir() });
+  return null;
+});
+
+ipcMain.handle('set-ask-work-dir', (e, on) => {
+  cfg.set({ askWorkDir: !!on });
+  log('ok', on ? 'log.askDirOn' : 'log.askDirOff');
+  return cfg.data.askWorkDir;
 });
 
 ipcMain.handle('open-terminal', async (e, { type }) => {

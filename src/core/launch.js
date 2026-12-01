@@ -391,8 +391,12 @@ async function launch(ep, targetPath, opts, onRaise, onSpawn) {
   return { pid: child.pid, spawnError: null, args };
 }
 
+// One definition of "the directory an unset workDir falls back to", used by
+// the terminal opener and reported to the renderer so CH04 can name it.
+const defaultWorkDir = () => process.env.USERPROFILE || process.env.HOME || process.cwd();
+
 function openTerminal({ type = 'powershell', workDir, ep, runCommand }) {
-  const validDir = workDir && fs.existsSync(workDir) ? workDir : (process.env.USERPROFILE || process.env.HOME || process.cwd());
+  const validDir = workDir && fs.existsSync(workDir) ? workDir : defaultWorkDir();
   const env = { ...process.env, ...(ep ? buildEnv(ep) : {}) };
   // An optional command runs after the env is set, so the terminal opens
   // straight into e.g. the agy CLI instead of a bare prompt.
@@ -482,6 +486,6 @@ function launchCli(ep, cliPath, { type, workDir } = {}) {
 module.exports = {
   listProcesses, pickRunning, pickCliSessions, processStartEpoch,
   killInstances, buildEnv, buildProxyCommands, openTerminal, launchCli, launch, urlFor, redact, raiseWindow,
-  parseExtraArgs, buildLaunchArgs,
+  parseExtraArgs, buildLaunchArgs, defaultWorkDir,
   NO_PROXY_VALUE,
 };

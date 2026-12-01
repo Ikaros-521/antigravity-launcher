@@ -134,6 +134,22 @@
         <button type="button" class="btn danger" id="btnKill" hidden data-i18n="kill">终止残留实例</button>
       </div>
     </article>
+
+    <article class="channel glass" id="ch04" data-state="idle">
+      <div class="ch-id"><b>CH04</b><span data-i18n="role.ch04">工作目录</span></div>
+      <i class="lamp" aria-hidden="true"></i>
+      <div class="ch-body">
+        <div class="ch-value mono" id="ch04Value">—</div>
+        <div class="ch-meta mono" id="ch04Meta"></div>
+      </div>
+      <div class="ch-acts">
+        <span class="pf-toggle" id="askDirToggle" role="switch" aria-checked="false" data-i18n-title="ch04.askTip">
+          <i aria-hidden="true"></i><b data-i18n="ch04.ask">启动时选择</b>
+        </span>
+        <button type="button" class="btn ghost" id="btnChooseWorkDir" data-i18n="chooseDir">选择目录</button>
+        <button type="button" class="btn ghost" id="btnClearWorkDir" hidden data-i18n="resetDir">恢复默认</button>
+      </div>
+    </article>
   </main>
 
   <section class="envmap glass" aria-label="注入变量预览">

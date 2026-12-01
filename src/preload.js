@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('launcher', {
   chooseCli: () => ipcRenderer.invoke('choose-cli'),
   status: () => ipcRenderer.invoke('status'),
   chooseWorkDir: () => ipcRenderer.invoke('choose-work-dir'),
+  clearWorkDir: () => ipcRenderer.invoke('clear-work-dir'),
+  setAskWorkDir: on => ipcRenderer.invoke('set-ask-work-dir', on),
   openTerminal: type => ipcRenderer.invoke('open-terminal', { type }),
   getProxyCommands: () => ipcRenderer.invoke('get-proxy-commands'),
   setProxy: url => ipcRenderer.invoke('set-proxy', url),

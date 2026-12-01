@@ -14,8 +14,10 @@ const els = {
   ch01: $('ch01'), ch01Value: $('ch01Value'), ch01Meta: $('ch01Meta'),
   ch02: $('ch02'), ch02Value: $('ch02Value'), ch02Meta: $('ch02Meta'),
   ch03: $('ch03'), ch03Value: $('ch03Value'), ch03Meta: $('ch03Meta'),
+  ch04: $('ch04'), ch04Value: $('ch04Value'), ch04Meta: $('ch04Meta'),
   btnChoose: $('btnChoose'), btnChooseCli: $('btnChooseCli'), targetSeg: $('targetSeg'),
   btnKill: $('btnKill'), btnProxyManual: $('btnProxyManual'),
+  btnChooseWorkDir: $('btnChooseWorkDir'), btnClearWorkDir: $('btnClearWorkDir'), askDirToggle: $('askDirToggle'),
   copyBar: $('copyBar'),
   proxyForm: $('proxyForm'), proxyInput: $('proxyInput'),
   proxyApply: $('proxyApply'), proxyClear: $('proxyClear'),
@@ -60,6 +62,11 @@ const state = {
   // The desktop client's effective argv, computed in the main process and
   // kept here only for the read-only preview line.
   launchArgs: [],
+  // CH04: where the CLI terminal and the quick terminals open. Unset means
+  // the platform user directory, which main reports as defaultWorkDir.
+  workDir: null,
+  askWorkDir: false,
+  defaultWorkDir: null,
   ipInfo: { direct: null, proxy: null },
   pings: [],
   diagnosing: false,
@@ -290,6 +297,23 @@ function renderRunning() {
   els.ch03Meta.textContent = t('ch03.staleMeta');
 }
 
+/* CH04 is informational: an unset directory is a valid state (the platform
+   user dir), not a failure, so the lamp stays green either way. */
+function renderWorkDir() {
+  if (state.workDir) {
+    setState(els.ch04, 'ok');
+    els.ch04Value.textContent = state.workDir;
+    els.ch04Meta.textContent = t('ch04.setMeta', { default: state.defaultWorkDir || '' });
+    els.btnClearWorkDir.hidden = false;
+  } else {
+    setState(els.ch04, 'ok');
+    els.ch04Value.textContent = t('ch04.default', { default: state.defaultWorkDir || '' });
+    els.ch04Meta.textContent = t('ch04.defaultMeta');
+    els.btnClearWorkDir.hidden = true;
+  }
+  els.askDirToggle.setAttribute('aria-checked', String(state.askWorkDir));
+}
+
 const epLabel = () => state.best ? `${url(state.best)} · ${state.best.kind}` : '';
 const readyBar = () => state.best
   ? { phase: 'armed', params: { target: `:${state.best.port} ${state.best.kind}` } }
@@ -488,7 +512,7 @@ function renderAdaptiveButtons() {
 }
 
 function repaint() {
-  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
+  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
   renderAdaptiveButtons();
   applyWinState(winFlags);
   repaintLogs();
@@ -594,6 +618,15 @@ async function launchNow() {
   // profile now rather than reading cur() after the await.
   const kind = state.tab;
   const p = state.profiles[kind];
+  // Ask-at-launch: the picker runs before the bar leaves its current phase,
+  // so a cancelled choice leaves everything exactly as it was. The choice is
+  // persisted by main and becomes the remembered default either way.
+  if (kind === 'cli' && state.askWorkDir) {
+    const dir = await window.launcher.chooseWorkDir();
+    if (!dir) { pushLog('sys', 'log.workDirCancel'); return; }
+    state.workDir = dir;
+    renderWorkDir();
+  }
   p.bar = { phase: 'launching', params: { target: `:${state.best.port} ${state.best.kind}` } };
   renderBar(); renderRunning();
   const r = await window.launcher.launch({ targetKind: kind });
@@ -651,6 +684,19 @@ $('btnChooseCli').addEventListener('click', async () => {
     state.profiles.cli.target = { found: true, path: p, source: 'manual', kind: 'cli' };
     state.tab = 'cli'; syncTargetSeg(); renderTarget();
   }
+});
+els.btnChooseWorkDir.addEventListener('click', async () => {
+  const dir = await window.launcher.chooseWorkDir();
+  if (dir) { state.workDir = dir; renderWorkDir(); }
+});
+els.btnClearWorkDir.addEventListener('click', async () => {
+  state.workDir = await window.launcher.clearWorkDir();
+  renderWorkDir();
+});
+els.askDirToggle.addEventListener('click', async () => {
+  state.askWorkDir = await window.launcher.setAskWorkDir(
+    els.askDirToggle.getAttribute('aria-checked') !== 'true');
+  renderWorkDir();
 });
 els.targetSeg.addEventListener('click', e => {
   // Channels header tab: switching profiles must never launch anything.
@@ -736,6 +782,10 @@ document.querySelectorAll('.winctl button').forEach(b =>
   els.argsInput.value = info.config.extraArgs || '';
   state.launchArgs = info.launchArgs || [];
   renderLaunchArgs();
+  state.workDir = info.config.workDir || null;
+  state.askWorkDir = !!info.config.askWorkDir;
+  state.defaultWorkDir = info.defaultWorkDir || null;
+  renderWorkDir();
   state.profiles.cli.target = info.cliTarget || null;
   // Always opens on the desktop client; the tab is a per-session choice.
   syncTargetSeg();
