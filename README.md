@@ -6,19 +6,21 @@ A process-local proxy launcher for the Google Antigravity desktop client. It giv
 
 支持 Windows / macOS / Linux。不开 TUN，不改系统代理，不需要管理员权限。
 
+![Antigravity Launcher 主界面](docs/screenshot.png)
+
 ## 下载 / Download
 
-**安装包请到 [Releases](https://github.com/Ikaros-521/antigravity-launcher/releases) 页面下载**，每次打 tag 由 GitHub Actions 自动构建并上传三平台产物。以 v1.0.0 为例（文件名里的空格会被转成 `.`）：
+**安装包请到 [Releases](https://github.com/Ikaros-521/antigravity-launcher/releases) 页面下载**，每次打 tag 由 GitHub Actions 自动构建并上传三平台产物。以 v1.5.0 为例（文件名里的空格会被转成 `.`）：
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows | `Antigravity.Launcher-Setup-1.0.0-win-x64.exe` | NSIS 安装器，可选安装目录 |
-| Windows | `Antigravity.Launcher-1.0.0-win-x64.exe` | 免安装 portable 单文件 |
-| macOS | `Antigravity.Launcher-1.0.0-mac-arm64.dmg` | Apple Silicon；另有同名 `.zip` |
-| macOS | `Antigravity.Launcher-1.0.0-mac-x64.dmg` | Intel；另有同名 `.zip` |
-| Linux | `Antigravity.Launcher-1.0.0-linux-x86_64.AppImage` | x86_64 AppImage |
-| Linux | `Antigravity.Launcher-1.0.0-linux-arm64.AppImage` | arm64 AppImage |
-| Linux | `Antigravity.Launcher-1.0.0-linux-amd64.deb` / `linux-arm64.deb` | deb 包 |
+| Windows | `Antigravity.Launcher-Setup-1.5.0-win-x64.exe` | NSIS 安装器，可选安装目录 |
+| Windows | `Antigravity.Launcher-1.5.0-win-x64.exe` | 免安装 portable 单文件 |
+| macOS | `Antigravity.Launcher-1.5.0-mac-arm64.dmg` | Apple Silicon（M1/M2/M3/M4 等）；另有同名 `.zip` |
+| macOS | `Antigravity.Launcher-1.5.0-mac-x64.dmg` | Intel 芯片；另有同名 `.zip` |
+| Linux | `Antigravity.Launcher-1.5.0-linux-x86_64.AppImage` | x86_64 AppImage |
+| Linux | `Antigravity.Launcher-1.5.0-linux-arm64.AppImage` | arm64 AppImage |
+| Linux | `Antigravity.Launcher-1.5.0-linux-amd64.deb` / `linux-arm64.deb` | deb 包 |
 
 Release 里那几个 `latest*.yml` 是 electron-builder 的自动更新元数据，不是给手动下载的，忽略即可。
 
@@ -65,7 +67,7 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 
 CLI 终端默认在用户目录打开；在 CH04「工作目录」卡里点「选择目录」可改成一个固定目录（结果会记住），或开启「启动时选择」改为每次启动前弹框选目录。这个目录同时也是「INJECTION MAP」上方快捷终端按钮的打开位置。
 
-macOS 首次打开需要手动放行一次，见 [Gatekeeper](#macos-放行--gatekeeper)。
+macOS 首次打开需要手动放行一次，见 [macOS 放行 · Gatekeeper](#macos-放行--gatekeeper)。
 
 想跑源码：
 
@@ -73,6 +75,79 @@ macOS 首次打开需要手动放行一次，见 [Gatekeeper](#macos-放行--gat
 npm install
 npm start
 ```
+
+## macOS 放行 · Gatekeeper
+
+本项目开源构建未做代码签名与 Apple 公证（CI 中显式配置了 `CSC_IDENTITY_AUTO_DISCOVERY: false`、`identity: null`），从浏览器下载的 `.dmg` / `.zip` 会被 macOS 自动打上隔离属性（`com.apple.quarantine`），因此首次打开会被 Gatekeeper 拦住。应用内界面在 macOS 上也会直接显示简短放行提示。
+
+### 1. 下载选包与安装
+
+1. **确认芯片架构**：点击屏幕左上角  菜单 → **关于本机**：
+   - **Apple Silicon**（M1 / M2 / M3 / M4 等芯片）：下载 `*-mac-arm64.dmg`（或 `.zip`）；
+   - **Intel 处理器**：下载 `*-mac-x64.dmg`（或 `.zip`）。
+2. **标准安装位置**：
+   - 下载 `.dmg`：双击挂载镜像后，将 **Antigravity Launcher** 拖入右侧 **Applications（应用程序）** 文件夹；
+   - 下载 `.zip`：双击解压后，将 `Antigravity Launcher.app` 手动移入 `/Applications`（应用程序）再运行，避免留在「下载」目录导致路径或权限问题。
+
+### 2. 放行 Gatekeeper（三种方式）
+
+#### 方式一：终端清除隔离属性（推荐，最稳定）
+
+打开系统「终端（Terminal）」，执行以下命令清除隔离属性（需已将应用拖入 `/Applications`）：
+
+```bash
+xattr -cr /Applications/Antigravity\ Launcher.app
+```
+
+> 也可以只移除隔离属性：`xattr -d com.apple.quarantine /Applications/Antigravity\ Launcher.app`。使用 `-cr` 会递归清理 `.app` 包内部嵌套组件的扩展属性，更不易遗漏。
+
+- **如果 App 不在 `/Applications`**：先在终端输入 `xattr -cr `（注意末尾保留一个空格），再从 Finder 把 `Antigravity Launcher.app` 图标直接拖入终端窗口自动填入路径，最后按回车执行。
+- **常见输出说明**：
+  - 无任何输出：清除成功，现在可直接双击打开；
+  - `No such xattr: com.apple.quarantine`：表示当前没有隔离属性，可直接打开；
+  - `Operation not permitted`：通常是因为 App 仍在「下载 / 桌面」等受保护目录，或终端未获得对应权限——请先将 App 移入 `/Applications`，或前往「系统设置 → 隐私与安全性 → App 管理 / 完全磁盘访问权限」为终端授权后再试。
+
+#### 方式二：系统设置 → 隐私与安全性 → 「仍要打开」（macOS 15+ 必看）
+
+> **macOS 15 Sequoia 及以上版本提示**：苹果已收紧政策，取消了旧版「右键 → 打开」直接绕过未公证应用的能力，请使用本方式或方式一。
+
+1. 双击打开 `Antigravity Launcher.app`，弹出拦截提示（如“无法打开，因为 Apple 无法验证其是否包含恶意软件”）时，点击 **「完成」**（切勿点击「移到废纸篓」）；
+2. 打开 **系统设置（System Settings）→ 隐私与安全性（Privacy & Security）**，向下滚动到 **「安全性」** 区域；
+3. 找到「已阻止使用“Antigravity Launcher”，因为来自身份不明的开发者」提示，点击右侧 **「仍要打开（Open Anyway）」**；
+4. 在二次确认弹窗中再次点击 **「仍要打开」**，按提示输入开机密码或验证 Touch ID 即可完成永久放行。
+
+> macOS 12 Monterey / 13 Ventura 之前的旧系统，路径为：**系统偏好设置 → 安全性与隐私 → 通用 → 仍要打开**。
+
+#### 方式三：右键 App 图标 → 打开（适用于 macOS 14 Sonoma 及更早版本）
+
+1. 在 Finder 的「应用程序（`/Applications`）」中找到 `Antigravity Launcher.app`；
+2. 按住 `Control` 键点击图标（或触控板双指右键）→ 在菜单中选择 **「打开」**；
+3. 在弹出的提示框中再次点击 **「打开」**。
+
+> 若你使用的是 macOS 15+，此菜单中不再提供绕过按钮，请改用**方式一**或**方式二**。
+
+### 3. 常见拦截：“已损坏，无法打开，你应该将它移到废纸篓”
+
+在 Apple Silicon（M 系列芯片）macOS 上，未签名 / 未公证的应用有时不会提示“身份不明的开发者”，而是直接弹出 **「“Antigravity Launcher.app”已损坏，无法打开。你应该将它移到废纸篓」**。
+
+这几乎都是 Gatekeeper 拦截导致的误报，而非压缩包下载损坏：
+
+1. 点击「取消」或「好」（不要移到废纸篓）；
+2. 执行**方式一**清理隔离属性：`xattr -cr /Applications/Antigravity\ Launcher.app`；
+3. 若极少数情况下清理后仍提示签名异常（前提已安装 Xcode Command Line Tools），可再执行一次本地临时（ad-hoc）签名后打开：
+   ```bash
+   codesign --force --deep --sign - /Applications/Antigravity\ Launcher.app
+   ```
+
+### 4. macOS 使用与权限小贴士
+
+- **客户端自动定位与手动选择**：本工具会扫描 `/Applications`、`~/Applications` 并通过 `mdfind` 查找 `Antigravity.app`（读取 `Info.plist` 的 `CFBundleExecutable` 并验证 `Contents/Resources/bin/language_server`）。若你把客户端装在非常规路径需要点击「手动指定」，macOS 文件选择框默认需要选到 `.app` 内部的可执行文件（通常为 `/Applications/Antigravity.app/Contents/MacOS/Antigravity`），可在选择窗口按下 `Cmd + Shift + G` 粘贴路径直达。
+- **系统代理与自动化授权**：代理探测通过 `scutil --proxy` 读取 macOS 系统代理（HTTP / HTTPS / SOCKS）。首次启动 CLI（`agy`）、点击快捷终端（调用原生 **Terminal.app**）或自动唤起 Antigravity 窗口时，系统可能会弹出「“Antigravity Launcher”想要控制“Terminal” / “Antigravity”」的自动化授权提示，点击 **「允许 / 好」** 即可。
+- **窗口与 Dock 行为**：标题栏保留 macOS 原生红绿灯按钮；关闭窗口后应用默认驻留在 Dock，点击 Dock 图标可重新打开窗口，完全退出请使用 `Cmd + Q` 或右键 Dock 图标选择退出。
+
+### 5. 如何彻底消除弹窗（开发者说明）
+
+要彻底消除 Gatekeeper 提示，需要使用付费 Apple Developer 账号配置 `Developer ID Application` 证书，在构建阶段开启代码签名与 Hardened Runtime，并提交 Apple 公证（notarization）。
 
 ## 界面
 
@@ -102,16 +177,6 @@ npm run dist:mac      # dmg + zip
 ```bash
 npm run icons
 ```
-
-### macOS 放行 · Gatekeeper
-
-本项目未做代码签名与公证，接收方首次打开会被 Gatekeeper 拦住。三种处理方式：
-
-1. 右键 App 图标 → **打开** → 再点一次「打开」；
-2. 终端执行 `xattr -d com.apple.quarantine /Applications/Antigravity\ Launcher.app`；
-3. 系统设置 → 隐私与安全性 → 点「仍要打开」。
-
-应用内界面在 macOS 上也会直接显示这段提示。要彻底消除，需要 Apple Developer 账号做签名 + notarization。
 
 ## 安全边界
 
