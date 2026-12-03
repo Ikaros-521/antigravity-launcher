@@ -390,6 +390,7 @@ html.paused .grain { display: none; }
   padding: 11px 13px; border-radius: var(--r-md);
   border: 1px solid var(--line-strong); background: var(--inset);
 }
+.rec-card.featured { border-color: var(--amber); background: linear-gradient(135deg, var(--amber-soft), var(--inset) 65%); }
 .rec-card.subtle { border-color: var(--line); opacity: .9; }
 .rec-main { min-width: 0; flex: 1; }
 .rec-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
@@ -398,6 +399,7 @@ html.paused .grain { display: none; }
   font-size: 9px; letter-spacing: .08em; padding: 2px 7px; border-radius: 999px;
   color: var(--green); border: 1px solid var(--green); background: var(--green-soft);
 }
+.rec-card.featured .rec-badge { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); }
 .rec-card.subtle .rec-badge { color: var(--ink-dim); border-color: var(--line-strong); background: transparent; }
 .rec-desc { margin-top: 5px; font-size: 10.5px; line-height: 1.55; color: var(--ink-dim); }
 .rec-url {

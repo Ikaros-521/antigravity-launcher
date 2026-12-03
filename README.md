@@ -6,6 +6,8 @@ A process-local proxy launcher for the Google Antigravity desktop client. It giv
 
 支持 Windows / macOS / Linux。不开 TUN，不改系统代理，不需要管理员权限。
 
+> **升级推荐 / Recommended Upgrade**：想要「代理启动器 + 更多日常开发工具」一体化体验？欢迎使用作者后续推出的 **[Orbit Toolbox (`Ikaros-521/orbit-tools`)](https://github.com/Ikaros-521/orbit-tools)**——已完整内置本启动器全部功能（`Ctrl+Shift+G` 一键呼出），并额外提供 AI 对话、截图悬浮 / OCR、剪贴板历史、JSON 编辑器、编码转换、色彩工坊、备忘录、端口进程管理等十余款可插拔便捷工具。
+
 ![Antigravity Launcher 主界面](docs/screenshot.png)
 
 ## 下载 / Download
@@ -50,7 +52,7 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 4. **前置校验（默认开启，可关闭）** — 启动前在同一代理上真实请求一次 `https://www.google.com/generate_204`（TLS 证书校验原样保留）。握手成功只证明本地代理"接受了请求"，不保证它真的能通到 Google——节点失效、订阅过期时照样能骗过握手探测。校验失败自动重试一次，仍不通就取消启动并说明原因；用启动条右侧的「校验」开关关闭。
 5. **启动** — 注入 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 及小写变体，附带 `--proxy-server` 把 Chromium 层也钉在同一端点，然后拉起进程。界面下方会预览将要写入的完整变量表。
 6. **自定义启动参数（仅桌面端）** — 「INJECTION MAP」区下半段的「LAUNCH ARGS」里可以直接追加任意 Chromium/Electron 开关（支持引号包裹含空格的值），写入后即记住，并与代理参数一起在只读预览里展示最终生效的完整命令行；重复的开关以后写的为准，想覆盖内置代理参数也可以。
-7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/lingmoe404/agy-capsule) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
+7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/lingmoe404/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
 8. **工作目录（CH04）** — CLI 终端与快捷终端默认在用户目录（如 `C:\Users\<你>`）打开；在 CH04 点「选择目录」可指定并记住一个默认目录，「恢复默认」回到用户目录。开启「启动时选择」后，每次点启动 CLI 都会先弹出目录选择框（取消即不启动），选定的目录同时成为新的默认。
 
 以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，找不到可手动指定）。两边可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
@@ -192,7 +194,11 @@ npm run icons
 
 ## 相关项目推荐 / Related Projects
 
-以下项目同样用于帮助用户顺利登录并使用 Google Antigravity（反重力）：
+以下项目分别作为本启动器的**全能升级版**与**配套工具**推荐：
+
+- **[Ikaros-521/orbit-tools](https://github.com/Ikaros-521/orbit-tools)**（**升级推荐**）— 开源 uTools 风格的插件化开发者工具箱（Electron 跨平台，基于本项目架构经验重写）。完整内置本启动器的全部功能（`Ctrl+Shift+G` 一键呼出，支持握手探测、网络诊断、终端代理与一键拉起），同时还提供 AI Agent 对话、截图悬浮与 OCR、屏幕画板、录屏聚焦、剪贴板历史、JSON 编辑器、编码转换、色彩工坊、备忘录、端口与进程管理、镜像源切换、科学计算器等常用便捷工具，支持全局热键（`Alt+Shift+Space`）一键呼出与插件热插拔。
+
+- **[RMvdesi/obsidian-prism](https://github.com/RMvdesi/obsidian-prism)** — 为 Google Antigravity 打造的原生光学界面与工作流增强插件（支持 Windows / macOS / Linux，GPL-3.0）：提供四套深浅光学主题、512K 上下文用量试管与 5 小时 + 周度双窗口配额监控、2D 扁平周期表模型选择器（可选 3D 键盘模式）、推理等级滑块、思考过程实时转译、行内 Diff 与流式检视台等功能；在本启动器「LAUNCH ARGS」中勾选「CDP 调试」即可配合使用。
 
 - **[havenicec/google-qr-sms-helper](https://github.com/havenicec/google-qr-sms-helper)** — Chrome 浏览器扩展（Manifest V3），用于将 Google 账号登录/授权时强制弹出的手机扫码验证一键降级为传统短信验证码，解决登录与使用反重力过程中的验证卡点，建议与本代理启动器搭配使用。
 
