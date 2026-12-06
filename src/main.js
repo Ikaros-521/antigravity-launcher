@@ -5,12 +5,15 @@ const Config = require('./core/config');
 const detect = require('./core/detect');
 const proxy = require('./core/proxy');
 const launch = require('./core/launch');
+const companionCdp = require('./core/companion-cdp');
 
 let win = null;
 let cfg = null;
 let lastBestProxy = null;
 // The desktop client this launcher started: { pid, at, bootAt, verified }.
 let launchedDesktop = null;
+let companion = null;
+let lastCompanionStatus = null;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const bootTime = () => Date.now() - os.uptime() * 1000;
@@ -147,9 +150,14 @@ function createWindow() {
 // preview. The verified best endpoint is preferred; before a scan has run the
 // saved proxy URL is parsed directly, which yields the same host:port the
 // flags need without touching the network.
+const companionNeedsCdp = () => Boolean(cfg && (cfg.data.soundAlerts !== false || cfg.data.groupBadges !== false));
+
 function previewLaunchArgs() {
   const ep = lastBestProxy || (cfg.data.proxyUrl ? proxy.parseProxyUrl(cfg.data.proxyUrl) : null);
-  return launch.buildLaunchArgs(ep, { cdpDebug: cfg.data.cdpDebug, extraArgs: cfg.data.extraArgs });
+  return launch.buildLaunchArgs(ep, {
+    cdpDebug: Boolean(cfg.data.cdpDebug || companionNeedsCdp()),
+    extraArgs: cfg.data.extraArgs,
+  });
 }
 
 ipcMain.handle('boot', () => ({
@@ -157,6 +165,7 @@ ipcMain.handle('boot', () => ({
   appVersion: app.getVersion(),
   config: cfg.data,
   launchArgs: previewLaunchArgs(),
+  companion: lastCompanionStatus || companion?.getStatus() || null,
   name: APP_NAME,
   cliTarget: resolveCliTarget(),
   // The directory an unset CH04 falls back to, so the card can say what
@@ -254,8 +263,9 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
     return { ok: true, cli: true, sessions, own, endpoint: launch.redact(best), kind: best.kind };
   }
 
+  const effectiveCdp = Boolean(cfg.data.cdpDebug || companionNeedsCdp());
   const res = await launch.launch(best, target.path, {
-    cdpDebug: cfg.data.cdpDebug,
+    cdpDebug: effectiveCdp,
     extraArgs: cfg.data.extraArgs,
   },
     msg => log('sys', 'log.raised', { msg }),
@@ -277,6 +287,10 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
   // the proxied one, and does not offer to kill it as a stale instance.
   const { pid, at, bootAt } = launchedDesktop;
   cfg.set({ launchedDesktop: { pid, at, bootAt } });
+  if (companion && effectiveCdp) {
+    setTimeout(() => { void companion?.syncOnce(); }, 1800).unref?.();
+    setTimeout(() => { void companion?.syncOnce(); }, 4500).unref?.();
+  }
   return {
     ok: true, pid: res.pid, launchedPid: res.pid,
     running: launch.pickRunning(await launch.listProcesses(), target.path),
@@ -444,6 +458,36 @@ ipcMain.handle('set-launch-args', (e, patch = {}) => {
   return previewLaunchArgs();
 });
 
+ipcMain.handle('set-companion-config', async (_e, patch = {}) => {
+  const next = {};
+  if (typeof patch.soundAlerts === 'boolean') next.soundAlerts = patch.soundAlerts;
+  if (typeof patch.groupBadges === 'boolean') next.groupBadges = patch.groupBadges;
+  if (patch.soundVolume !== undefined) {
+    const v = Number(patch.soundVolume);
+    if (Number.isFinite(v)) next.soundVolume = Math.max(0, Math.min(1, v));
+  }
+  const prevSound = cfg.data.soundAlerts !== false;
+  const prevBadges = cfg.data.groupBadges !== false;
+  cfg.set(next);
+  if ('soundAlerts' in next && next.soundAlerts !== prevSound) {
+    log('ok', next.soundAlerts ? 'log.soundAlertsOn' : 'log.soundAlertsOff');
+  }
+  if ('groupBadges' in next && next.groupBadges !== prevBadges) {
+    log('ok', next.groupBadges ? 'log.groupBadgesOn' : 'log.groupBadgesOff');
+  }
+  const status = companion ? await companion.pushConfig() : null;
+  return {
+    ok: true,
+    config: {
+      soundAlerts: cfg.data.soundAlerts !== false,
+      soundVolume: cfg.data.soundVolume ?? 0.75,
+      groupBadges: cfg.data.groupBadges !== false,
+    },
+    launchArgs: previewLaunchArgs(),
+    status,
+  };
+});
+
 ipcMain.handle('open-external', (e, url) => {
   if (/^https?:\/\//.test(url)) shell.openExternal(url);
 });
@@ -472,11 +516,29 @@ app.whenReady().then(() => {
   // start time is checked, which launchedPidAmong does on first sight.
   const saved = cfg.data.launchedDesktop;
   launchedDesktop = saved && Number.isInteger(saved.pid) ? { ...saved, verified: false } : null;
+  companion = companionCdp.createCompanionManager({
+    getConfig: () => cfg.data,
+    onStatus: status => {
+      lastCompanionStatus = status;
+      emit('companion:status', status);
+    },
+    onSound: ev => {
+      emit('companion:sound', ev);
+      log(
+        ev.kind === 'question' ? 'warn' : 'ok',
+        ev.kind === 'question' ? 'log.soundQuestion' : 'log.soundComplete',
+        { title: ev.title || '—' },
+      );
+    },
+    onLog: (lvl, k, p) => log(lvl, k, p),
+  });
   createWindow();
+  if (process.versions.electron) companion.start(3500);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
     else bringToForeground();
   });
 });
 
+app.on('before-quit', () => { companion?.stop(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

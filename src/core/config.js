@@ -14,6 +14,9 @@ const DEFAULT_CONFIG = {
   launchedDesktop: null,
   cdpDebug: false,
   extraArgs: '',
+  soundAlerts: true,
+  soundVolume: 0.75,
+  groupBadges: true,
 };
 
 class Config {
