@@ -9,6 +9,7 @@
   },
   "license": "MIT",
   "scripts": {
+    "test": "node --test",
     "start": "electron .",
     "icons": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/make-icon.ps1 && node tools/make-ico.js",
     "dist": "electron-builder",
