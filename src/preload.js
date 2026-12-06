@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('launcher', {
   setProxy: url => ipcRenderer.invoke('set-proxy', url),
   setPreflight: on => ipcRenderer.invoke('set-preflight', on),
   setLaunchArgs: patch => ipcRenderer.invoke('set-launch-args', patch),
+  setCompanionConfig: patch => ipcRenderer.invoke('set-companion-config', patch),
   openExternal: url => ipcRenderer.invoke('open-external', url),
   win: action => ipcRenderer.send('win', action),
   onLog: fn => on('log', fn),
@@ -30,4 +31,6 @@ contextBridge.exposeInMainWorld('launcher', {
   onLaunchStage: fn => on('launch:stage', fn),
   onVisibility: fn => on('visibility', fn),
   onWinState: fn => on('win-state', fn),
+  onCompanionStatus: fn => on('companion:status', fn),
+  onCompanionSound: fn => on('companion:sound', fn),
 });

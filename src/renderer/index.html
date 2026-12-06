@@ -150,6 +150,29 @@
         <button type="button" class="btn ghost" id="btnClearWorkDir" hidden data-i18n="resetDir">恢复默认</button>
       </div>
     </article>
+
+    <article class="channel glass" id="ch05" data-state="idle">
+      <div class="ch-id"><b>CH05</b><span data-i18n="role.ch05">会话增强</span></div>
+      <i class="lamp" aria-hidden="true"></i>
+      <div class="ch-body">
+        <div class="ch-value mono" id="ch05Value">—</div>
+        <div class="ch-meta mono" id="ch05Meta"></div>
+      </div>
+      <div class="ch-acts ch05-acts">
+        <button type="button" class="pf-toggle pf-toggle-sm" id="soundToggle" role="switch" aria-checked="true" data-i18n-title="tip.soundToggle">
+          <i aria-hidden="true"></i><b data-i18n="ch05.sound">音效</b>
+        </button>
+        <button type="button" class="pf-toggle pf-toggle-sm" id="badgesToggle" role="switch" aria-checked="true" data-i18n-title="tip.badgesToggle">
+          <i aria-hidden="true"></i><b data-i18n="ch05.badges">分组计数</b>
+        </button>
+        <label class="vol-wrap" data-i18n-title="tip.soundVolume">
+          <span class="vol-ico" aria-hidden="true">♪</span>
+          <input type="range" class="vol-slider" id="soundVolume" min="0" max="100" step="5" value="75" aria-label="Volume">
+        </label>
+        <button type="button" class="btn ghost btn-ch05" id="btnTestComplete" data-i18n="ch05.testComplete" data-i18n-title="tip.testComplete">试听完成</button>
+        <button type="button" class="btn ghost btn-ch05" id="btnTestQuestion" data-i18n="ch05.testQuestion" data-i18n-title="tip.testQuestion">试听询问</button>
+      </div>
+    </article>
   </main>
 
   <section class="envmap glass" aria-label="注入变量预览">
@@ -271,6 +294,7 @@
 </div>
 
 <script src="i18n.js"></script>
+<script src="sound-engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

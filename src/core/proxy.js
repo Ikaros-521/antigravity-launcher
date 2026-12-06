@@ -198,7 +198,8 @@ async function classify(ep, timeout = 2500) {
 // --- system proxy readers ---------------------------------------------------
 
 function winSystemProxy() {
-  const r = spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'], { encoding: 'utf8', timeout: 4000 });
+  const r = spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+    { encoding: 'utf8', timeout: 4000, windowsHide: true });
   const text = r.stdout || '';
   const enabled = /ProxyEnable\s+REG_DWORD\s+0x1/.test(text);
   if (!enabled) return [];
@@ -225,16 +226,16 @@ function macSystemProxy() {
   const text = r.stdout || '';
   const get = k => (text.match(new RegExp(`${k}\\s*:\\s*(.+)`)) || [])[1]?.trim();
   const out = [];
-  const push = (scheme, hostKey, portKey) => {
-    if (get(`${scheme.toUpperCase()}Enable`) !== '1') return;
+  const push = (scheme, enableKey, hostKey, portKey) => {
+    if (get(enableKey) !== '1') return;
     const host = get(hostKey), port = get(portKey);
     if (!host || !port) return;
     const ep = parseProxyUrl(`${scheme}://${host}:${port}`, scheme);
     if (ep) out.push({ ...ep, origin: 'system proxy' });
   };
-  push('http', 'HTTPProxy', 'HTTPPort');
-  push('http', 'HTTPSProxy', 'HTTPSPort');
-  push('socks5', 'SOCKSProxy', 'SOCKSPort');
+  push('http', 'HTTPEnable', 'HTTPProxy', 'HTTPPort');
+  push('http', 'HTTPSEnable', 'HTTPSProxy', 'HTTPSPort');
+  push('socks5', 'SOCKSEnable', 'SOCKSProxy', 'SOCKSPort');
   return out;
 }
 
@@ -248,10 +249,16 @@ function linuxSystemProxy() {
   if (mode && mode !== 'none') {
     const host = gs('org.gnome.system.proxy.http', 'host');
     const port = gs('org.gnome.system.proxy.http', 'port');
-    if (host && port && port !== '0') out.push({ ...parseProxyUrl(`http://${host}:${port}`, 'http'), origin: 'GNOME settings' });
+    if (host && port && port !== '0') {
+      const ep = parseProxyUrl(`http://${host}:${port}`, 'http');
+      if (ep) out.push({ ...ep, origin: 'GNOME settings' });
+    }
     const sh = gs('org.gnome.system.proxy.socks', 'host');
     const sp = gs('org.gnome.system.proxy.socks', 'port');
-    if (sh && sp && sp !== '0') out.push({ ...parseProxyUrl(`socks5://${sh}:${sp}`, 'socks5'), origin: 'GNOME settings' });
+    if (sh && sp && sp !== '0') {
+      const ep = parseProxyUrl(`socks5://${sh}:${sp}`, 'socks5');
+      if (ep) out.push({ ...ep, origin: 'GNOME settings' });
+    }
   }
   for (const v of [process.env.HTTPS_PROXY, process.env.https_proxy, process.env.HTTP_PROXY, process.env.http_proxy, process.env.ALL_PROXY]) {
     const ep = parseProxyUrl(v, 'http');
@@ -411,83 +418,80 @@ function queryJsonOverHttp(options, timeout = 4000) {
   });
 }
 
+const IP_API_HOST = 'ip-api.com';
+const IP_API_PATH = '/json?fields=status,message,country,countryCode,city,query';
+
+function formatIpInfo(res) {
+  if (!res || !res.ok || !res.data || res.data.status !== 'success') return null;
+  return {
+    ip: res.data.query,
+    country: res.data.country,
+    city: res.data.city,
+    countryCode: res.data.countryCode,
+  };
+}
+
+async function queryJsonOverSocks5(ep, host, urlPath, timeout = 4000) {
+  let tun;
+  try {
+    tun = await socks5Tunnel(ep, { host, port: 80 }, timeout);
+  } catch (err) {
+    return { ok: false, reason: err.message };
+  }
+  const { sock, rest } = tun;
+  return new Promise(resolve => {
+    let settled = false;
+    let httpBuf = rest.length ? rest.toString('utf8') : '';
+    const done = result => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      resolve(result);
+    };
+    sock.setTimeout(timeout);
+    sock.on('error', err => done({ ok: false, reason: err.message || 'socket error' }));
+    sock.on('timeout', () => done({ ok: false, reason: 'timeout' }));
+    sock.on('close', () => {
+      const cut = headEnd(httpBuf);
+      if (cut === -1) return done({ ok: false, reason: 'connection closed' });
+      try {
+        done({ ok: true, data: JSON.parse(httpBuf.slice(cut)) });
+      } catch {
+        done({ ok: false, reason: 'parse error' });
+      }
+    });
+    sock.on('data', chunk => {
+      httpBuf += chunk.toString('utf8');
+      const cut = headEnd(httpBuf);
+      if (cut === -1) return;
+      try {
+        done({ ok: true, data: JSON.parse(httpBuf.slice(cut)) });
+      } catch { /* wait for remaining body chunks */ }
+    });
+    sock.resume();
+    sock.write(`GET ${urlPath} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+  });
+}
+
 async function fetchIpInfo(ep) {
-  const directPromise = queryJsonOverHttp('http://ip-api.com/json?fields=status,message,country,countryCode,city,query');
+  const directPromise = queryJsonOverHttp(`http://${IP_API_HOST}${IP_API_PATH}`);
 
   let proxyPromise = Promise.resolve(null);
   if (ep) {
-    if (ep.kind === 'socks5') {
-      proxyPromise = new Promise(resolve => {
-        const sock = net.connect({ host: ep.host, port: ep.port, timeout: 4000 });
-        let resolved = false;
-        const done = r => { if (!resolved) { resolved = true; sock.destroy(); resolve(r); } };
-        sock.on('error', err => done({ ok: false, reason: err.message }));
-        sock.on('timeout', () => done({ ok: false, reason: 'timeout' }));
-
-        const greeting = Buffer.from([0x05, 0x01, 0x00]);
-        const hostBuf = Buffer.from('ip-api.com', 'utf8');
-        const req = Buffer.concat([
-          Buffer.from([0x05, 0x01, 0x00, 0x03, hostBuf.length]),
-          hostBuf,
-          Buffer.from([(80 >> 8) & 0xff, 80 & 0xff]),
-        ]);
-
-        let phase = 0;
-        let acc = Buffer.alloc(0);
-        let httpBuf = '';
-
-        sock.on('data', chunk => {
-          if (phase === 0) {
-            acc = Buffer.concat([acc, chunk]);
-            if (acc.length < 2) return;
-            if (acc[0] !== 0x05 || acc[1] !== 0x00) return done({ ok: false, reason: 'socks greeting reject' });
-            phase = 1; acc = Buffer.alloc(0); sock.write(req); return;
-          }
-          if (phase === 1) {
-            acc = Buffer.concat([acc, chunk]);
-            if (acc.length < 4) return;
-            if (acc[1] !== 0x00) return done({ ok: false, reason: `socks connect fail: ${acc[1]}` });
-            phase = 2;
-            sock.write('GET /json?fields=status,message,country,countryCode,city,query HTTP/1.1\r\nHost: ip-api.com\r\nConnection: close\r\n\r\n');
-            return;
-          }
-          httpBuf += chunk.toString('utf8');
-          const bodyIndex = httpBuf.indexOf('\r\n\r\n');
-          if (bodyIndex !== -1) {
-            const body = httpBuf.slice(bodyIndex + 4);
-            try {
-              const json = JSON.parse(body);
-              done({ ok: true, data: json });
-            } catch { /* wait for more */ }
-          }
-        });
-        sock.write(greeting);
-      });
-    } else {
-      proxyPromise = queryJsonOverHttp({
+    proxyPromise = ep.kind === 'socks5'
+      ? queryJsonOverSocks5(ep, IP_API_HOST, IP_API_PATH)
+      : queryJsonOverHttp({
         host: ep.host,
         port: ep.port,
-        path: 'http://ip-api.com/json?fields=status,message,country,countryCode,city,query',
-        headers: { Host: 'ip-api.com' },
+        path: `http://${IP_API_HOST}${IP_API_PATH}`,
+        headers: { Host: IP_API_HOST },
       });
-    }
   }
 
   const [directRes, proxyRes] = await Promise.all([directPromise, proxyPromise]);
-
   return {
-    direct: directRes && directRes.ok && directRes.data.status === 'success' ? {
-      ip: directRes.data.query,
-      country: directRes.data.country,
-      city: directRes.data.city,
-      countryCode: directRes.data.countryCode,
-    } : null,
-    proxy: proxyRes && proxyRes.ok && proxyRes.data.status === 'success' ? {
-      ip: proxyRes.data.query,
-      country: proxyRes.data.country,
-      city: proxyRes.data.city,
-      countryCode: proxyRes.data.countryCode,
-    } : null,
+    direct: formatIpInfo(directRes),
+    proxy: formatIpInfo(proxyRes),
   };
 }
 

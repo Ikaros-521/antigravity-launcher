@@ -15,6 +15,9 @@ const els = {
   ch02: $('ch02'), ch02Value: $('ch02Value'), ch02Meta: $('ch02Meta'),
   ch03: $('ch03'), ch03Value: $('ch03Value'), ch03Meta: $('ch03Meta'),
   ch04: $('ch04'), ch04Value: $('ch04Value'), ch04Meta: $('ch04Meta'),
+  ch05: $('ch05'), ch05Value: $('ch05Value'), ch05Meta: $('ch05Meta'),
+  soundToggle: $('soundToggle'), badgesToggle: $('badgesToggle'), soundVolume: $('soundVolume'),
+  btnTestComplete: $('btnTestComplete'), btnTestQuestion: $('btnTestQuestion'),
   btnChoose: $('btnChoose'), btnChooseCli: $('btnChooseCli'), targetSeg: $('targetSeg'),
   btnKill: $('btnKill'), btnProxyManual: $('btnProxyManual'),
   btnChooseWorkDir: $('btnChooseWorkDir'), btnClearWorkDir: $('btnClearWorkDir'), askDirToggle: $('askDirToggle'),
@@ -67,6 +70,12 @@ const state = {
   workDir: null,
   askWorkDir: false,
   defaultWorkDir: null,
+  companion: {
+    soundAlerts: true,
+    soundVolume: 0.75,
+    groupBadges: true,
+    status: { enabled: true, attached: false, pages: 0, counts: { running: 0, question: 0, completed: 0 } },
+  },
   ipInfo: { direct: null, proxy: null },
   pings: [],
   diagnosing: false,
@@ -79,6 +88,7 @@ let statusBusy = false;
 
 const OS_LABEL = { win32: 'WINDOWS', darwin: 'MACOS', linux: 'LINUX' };
 const url = ep => ep && `${ep.scheme}://${ep.host}:${ep.port}`;
+const soundEngine = window.AGSoundEngine ? window.AGSoundEngine.createSoundEngine() : null;
 
 /* --- theme & language ---------------------------------------------------- */
 
@@ -314,6 +324,53 @@ function renderWorkDir() {
   els.askDirToggle.setAttribute('aria-checked', String(state.askWorkDir));
 }
 
+function renderCompanion() {
+  const c = state.companion;
+  const enabled = c.soundAlerts || c.groupBadges;
+  if (els.ch05) els.ch05.hidden = state.tab === 'cli';
+  if (els.soundToggle) els.soundToggle.setAttribute('aria-checked', String(c.soundAlerts));
+  if (els.badgesToggle) els.badgesToggle.setAttribute('aria-checked', String(c.groupBadges));
+  if (els.soundVolume) els.soundVolume.value = String(Math.round((c.soundVolume ?? 0.75) * 100));
+
+  if (!enabled) {
+    setState(els.ch05, 'idle');
+    els.ch05Value.textContent = t('ch05.disabled');
+    els.ch05Meta.textContent = t('ch05.metaDisabled');
+    return;
+  }
+
+  const st = c.status || {};
+  if (st.attached) {
+    setState(els.ch05, 'ok');
+    els.ch05Value.textContent = '';
+    const lead = document.createElement('span');
+    lead.textContent = t('ch05.attached', { n: st.pages || 1 });
+    const hud = document.createElement('span');
+    hud.className = 'ch05-hud';
+    const counts = st.counts || { running: 0, question: 0, completed: 0 };
+    const mkPill = (cls, text) => {
+      const sp = document.createElement('span');
+      sp.className = `ch05-pill ${cls}`;
+      sp.textContent = text;
+      return sp;
+    };
+    if (counts.running > 0) hud.appendChild(mkPill('run', t('ch05.hudRun', { n: counts.running })));
+    if (counts.question > 0) hud.appendChild(mkPill('ask', t('ch05.hudAsk', { n: counts.question })));
+    if (counts.completed > 0) hud.appendChild(mkPill('done', t('ch05.hudDone', { n: counts.completed })));
+    if (!hud.childNodes.length) {
+      const idle = document.createElement('span');
+      idle.style.color = 'var(--ink-faint)';
+      idle.textContent = `· ${t('ch05.hudIdle')}`;
+      hud.appendChild(idle);
+    }
+    els.ch05Value.append(lead, hud);
+  } else {
+    setState(els.ch05, 'scan');
+    els.ch05Value.textContent = t('ch05.waiting');
+  }
+  els.ch05Meta.textContent = t('ch05.metaActive');
+}
+
 const epLabel = () => state.best ? `${url(state.best)} · ${state.best.kind}` : '';
 const readyBar = () => state.best
   ? { phase: 'armed', params: { target: `:${state.best.port} ${state.best.kind}` } }
@@ -362,6 +419,7 @@ async function refreshStatus() {
 function syncTargetSeg() {
   els.targetSeg.querySelectorAll('[data-target]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.target === state.tab)));
+  if (els.ch05) els.ch05.hidden = state.tab === 'cli';
 }
 
 function renderTunnel() {
@@ -512,7 +570,7 @@ function renderAdaptiveButtons() {
 }
 
 function repaint() {
-  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
+  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); renderCompanion(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
   renderAdaptiveButtons();
   applyWinState(winFlags);
   repaintLogs();
@@ -654,6 +712,15 @@ window.launcher.onLaunchStage(stage => {
   cur().bar = { phase: 'launching', params: { target: stage === 'preflight' ? t('bar.preflight') : t('bar.spawning') } };
   renderBar(); renderRunning();
 });
+window.launcher.onCompanionStatus(status => {
+  if (!status) return;
+  state.companion.status = status;
+  renderCompanion();
+});
+window.launcher.onCompanionSound(ev => {
+  if (!ev || ev.playedLocally || !state.companion.soundAlerts || !soundEngine) return;
+  void soundEngine.play(ev.kind, { volume: state.companion.soundVolume });
+});
 
 els.launchBar.addEventListener('click', doLaunch);
 els.preflightToggle.addEventListener('click', async e => {
@@ -697,6 +764,48 @@ els.askDirToggle.addEventListener('click', async () => {
   state.askWorkDir = await window.launcher.setAskWorkDir(
     els.askDirToggle.getAttribute('aria-checked') !== 'true');
   renderWorkDir();
+});
+
+async function updateCompanionSetting(patch) {
+  Object.assign(state.companion, patch);
+  renderCompanion();
+  const res = await window.launcher.setCompanionConfig(patch);
+  if (res?.config) Object.assign(state.companion, res.config);
+  if (res?.status) state.companion.status = res.status;
+  if (res?.launchArgs) {
+    state.launchArgs = res.launchArgs;
+    renderLaunchArgs();
+  }
+  renderCompanion();
+}
+
+function flashPreviewButton(btn, cls, ms) {
+  if (!btn) return;
+  btn.classList.add(cls);
+  setTimeout(() => btn.classList.remove(cls), ms);
+}
+
+els.soundToggle?.addEventListener('click', () => {
+  void updateCompanionSetting({ soundAlerts: !state.companion.soundAlerts });
+});
+els.badgesToggle?.addEventListener('click', () => {
+  void updateCompanionSetting({ groupBadges: !state.companion.groupBadges });
+});
+els.soundVolume?.addEventListener('change', () => {
+  const vol = Math.max(0, Math.min(1, Number(els.soundVolume.value) / 100));
+  void updateCompanionSetting({ soundVolume: vol });
+});
+els.btnTestComplete?.addEventListener('click', () => {
+  if (!soundEngine) return;
+  const vol = Math.max(0.1, Number(els.soundVolume?.value ?? 75) / 100);
+  flashPreviewButton(els.btnTestComplete, 'playing', 950);
+  void soundEngine.play('complete', { volume: vol, force: true });
+});
+els.btnTestQuestion?.addEventListener('click', () => {
+  if (!soundEngine) return;
+  const vol = Math.max(0.1, Number(els.soundVolume?.value ?? 75) / 100);
+  flashPreviewButton(els.btnTestQuestion, 'playing-ask', 760);
+  void soundEngine.play('question', { volume: vol, force: true });
 });
 els.targetSeg.addEventListener('click', e => {
   // Channels header tab: switching profiles must never launch anything.
@@ -786,6 +895,11 @@ document.querySelectorAll('.winctl button').forEach(b =>
   state.askWorkDir = !!info.config.askWorkDir;
   state.defaultWorkDir = info.defaultWorkDir || null;
   renderWorkDir();
+  state.companion.soundAlerts = info.config.soundAlerts !== false;
+  state.companion.soundVolume = Number.isFinite(Number(info.config.soundVolume)) ? Number(info.config.soundVolume) : 0.75;
+  state.companion.groupBadges = info.config.groupBadges !== false;
+  if (info.companion) state.companion.status = info.companion;
+  renderCompanion();
   state.profiles.cli.target = info.cliTarget || null;
   // Always opens on the desktop client; the tab is a per-session choice.
   syncTargetSeg();
