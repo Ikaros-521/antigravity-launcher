@@ -5,9 +5,13 @@ const Config = require('./core/config');
 const detect = require('./core/detect');
 const proxy = require('./core/proxy');
 const launch = require('./core/launch');
+const MLog = require('./core/mlog');
+const { Market } = require('./core/market');
 
 let win = null;
 let cfg = null;
+let mlog = null;
+let market = null;
 let lastBestProxy = null;
 // The desktop client this launcher started: { pid, at, bootAt, verified }.
 let launchedDesktop = null;
@@ -448,6 +452,64 @@ ipcMain.handle('open-external', (e, url) => {
   if (/^https?:\/\//.test(url)) shell.openExternal(url);
 });
 
+/* --- plugin market --------------------------------------------------------- */
+
+// Market events go straight to the card that started them; only milestone
+// keys (log.*) also become console lines, so per-chunk download progress does
+// not flood the console. Everything lands in the market log file regardless.
+function marketEmit(id, ev) {
+  emit('market:event', { id, ...ev });
+  if (ev.k && ev.k.startsWith('log.')) log(ev.level, ev.k, ev.p);
+}
+
+ipcMain.handle('market-boot', () => market.boot());
+ipcMain.handle('market-install', (e, id) => market.install(id));
+ipcMain.handle('market-update', (e, id) => market.install(id, { update: true }));
+ipcMain.handle('market-cancel', (e, id) => ({ cancelled: market.cancel(id) }));
+
+ipcMain.handle('market-uninstall', async (e, id) => {
+  const entry = market.catalog().find(p => p.id === id);
+  if (!entry) return { ok: false, errKey: 'err.mktUnknown' };
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['卸载 Uninstall', '取消 Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    title: 'Plugin Market',
+    message: `${entry.name}`,
+    detail: '卸载会将插件目录移入回收站 / Uninstall moves the plugin directory to the trash.',
+  });
+  if (r.response !== 0) return { ok: false, cancelled: true };
+  return market.uninstall(id);
+});
+
+ipcMain.handle('market-set-settings', (e, patch = {}) => {
+  const r = market.setSettings(patch);
+  if (r.ok && patch.mirror !== undefined) log('ok', 'log.mktMirrorSet', { mirror: patch.mirror || 'DIRECT' });
+  if (r.ok && patch.pluginsRoot !== undefined) {
+    log('ok', patch.pluginsRoot ? 'log.mktRootSet' : 'log.mktRootReset', { path: patch.pluginsRoot || '' });
+  }
+  return r;
+});
+
+ipcMain.handle('market-test-mirror', (e, url) => market.testMirror(url));
+
+ipcMain.handle('market-choose-plugins-root', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Plugins directory / 插件目录',
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath: (cfg.data.market && cfg.data.market.pluginsRoot) || undefined,
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  market.setSettings({ pluginsRoot: r.filePaths[0] });
+  log('ok', 'log.mktRootSet', { path: r.filePaths[0] });
+  return market.boot();
+});
+
+ipcMain.handle('market-refresh-catalog', () => market.refreshCatalog());
+ipcMain.handle('market-open-logs', () => shell.openPath(mlog.dir));
+
+
 ipcMain.on('win', (e, action) => {
   if (!win) return;
   if (action === 'minimize') win.minimize();
@@ -468,6 +530,14 @@ if (!app.requestSingleInstanceLock()) {
 
 app.whenReady().then(() => {
   cfg = new Config(app.getPath('userData'));
+  mlog = new MLog(app.getPath('userData'));
+  market = new Market({
+    cfg,
+    userData: app.getPath('userData'),
+    mlog,
+    emit: marketEmit,
+    trash: p => shell.trashItem(p),
+  });
   // A client left running by an earlier launcher run: trusted only after its
   // start time is checked, which launchedPidAmong does on first sight.
   const saved = cfg.data.launchedDesktop;
@@ -480,3 +550,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+// An install in flight when the window closes: abort it so no orphaned
+// download keeps running after the app is gone.
+app.on('will-quit', () => { if (market) market.cancelAll(); });

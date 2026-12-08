@@ -52,8 +52,9 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 4. **前置校验（默认开启，可关闭）** — 启动前在同一代理上真实请求一次 `https://www.google.com/generate_204`（TLS 证书校验原样保留）。握手成功只证明本地代理"接受了请求"，不保证它真的能通到 Google——节点失效、订阅过期时照样能骗过握手探测。校验失败自动重试一次，仍不通就取消启动并说明原因；用启动条右侧的「校验」开关关闭。
 5. **启动** — 注入 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 及小写变体，附带 `--proxy-server` 把 Chromium 层也钉在同一端点，然后拉起进程。界面下方会预览将要写入的完整变量表。
 6. **自定义启动参数（仅桌面端）** — 「INJECTION MAP」区下半段的「LAUNCH ARGS」里可以直接追加任意 Chromium/Electron 开关（支持引号包裹含空格的值），写入后即记住，并与代理参数一起在只读预览里展示最终生效的完整命令行；重复的开关以后写的为准，想覆盖内置代理参数也可以。
-7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/lingmoe404/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
+7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/Lumidarin/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
 8. **工作目录（CH04）** — CLI 终端与快捷终端默认在用户目录（如 `C:\Users\<你>`）打开；在 CH04 点「选择目录」可指定并记住一个默认目录，「恢复默认」回到用户目录。开启「启动时选择」后，每次点启动 CLI 都会先弹出目录选择框（取消即不启动），选定的目录同时成为新的默认。
+9. **插件市场（CH05）** — 内置收录 GitHub / B 站社区主流的 Antigravity 插件（加速、界面增强、用量监控、技能包、汉化等），一键安装 / 更新 / 卸载到官方插件目录 `~/.gemini/config/plugins`。下载默认走国内镜像（gh-proxy.com），可切换其它镜像或自定义前缀，单镜像失败自动顺延下一个；安装、异常、卸载全程写入日志文件可回溯。详见[插件市场](#插件市场--plugin-market)。
 
 以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，找不到可手动指定）。两边可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
 
@@ -68,6 +69,8 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 需要给 Antigravity 传额外启动参数（比如让 agy-capsule 之类的 CDP 插件连上），打开「LAUNCH ARGS」区：勾选「CDP 调试」一键追加 `--remote-debugging-port=0`，或在输入框里写任意参数后点「写入」，下方会实时预览最终生效的完整命令行。这些设置只影响桌面端，改动立即保存。
 
 CLI 终端默认在用户目录打开；在 CH04「工作目录」卡里点「选择目录」可改成一个固定目录（结果会记住），或开启「启动时选择」改为每次启动前弹框选目录。这个目录同时也是「INJECTION MAP」上方快捷终端按钮的打开位置。
+
+要装 agy-fast、obsidian-prism 这类社区插件，点 CH05「插件市场」的「打开市场」：选好镜像源（顶栏可「测试」延迟、可自定义前缀、可改插件目录），在插件卡片上点「安装」即可，装完重启 Antigravity 生效。已有装好的插件会显示版本徽标，可一键「更新」或「卸载」（卸载移入回收站，可恢复）。
 
 macOS 首次打开需要手动放行一次，见 [macOS 放行 · Gatekeeper](#macos-放行--gatekeeper)。
 
@@ -160,6 +163,26 @@ xattr -cr /Applications/Antigravity\ Launcher.app
 
 两项偏好都存在本地，不影响 Antigravity 本身。
 
+## 插件市场 · Plugin Market
+
+CH05 卡片打开插件市场，收录的主流插件分四类安装方式：
+
+| 方式 | 说明 | 代表插件 |
+|---|---|---|
+| **archive** | 经镜像下载仓库 zip → 解压 → 落位到插件目录（Antigravity 官方支持的手动安装路线，零依赖） | agy-fast、agy-fast-io、usage-monitor、superpowers、ponytail、conductor |
+| **script** | 下载解压后运行插件**自带的安装器**（需要本机 Node ≥ 22，未满足时按钮置灰提示） | obsidian-prism、agy-powertools |
+| **link** | 只提供镜像加速下载链接 + 仓库教程，不代为安装 | agy-capsule、chrome-devtools-mcp |
+| **link（补丁警告）** | 修改 Antigravity 客户端本体的汉化补丁，明确风险提示后仅链接收录 | Antigravity-Chinese-Localization、Antigravity-Hans |
+
+要点：
+
+- **插件目录**：默认 `~/.gemini/config/plugins`（Windows 即 `C:\Users\<你>\.gemini\config\plugins`），Antigravity 官方的插件发现路径；顶栏可「更改」为其它目录（便于测试或多套环境）。
+- **镜像源**：默认 `gh-proxy.com`（按实测延迟选定），预设 ghproxy.net / ghfast.top / GitHub 直连可切换，支持自定义 `https://…/` 前缀；「测试」按钮实测延迟。单个镜像失败（含 30 秒无数据的停滞看门狗）自动顺延下一个，直连永远排在最后。
+- **安装后启用**：检测到 `agy` CLI 时自动执行 `agy plugin enable <name>`；没有 CLI 则提示重启 Antigravity 后在 Customizations → Installed 里启用。本工具绝不主动杀正在运行的 Antigravity 实例。
+- **卸载**：目录移入系统回收站（可恢复），不做永久删除。
+- **全量日志**：每次安装/更新/卸载的每个步骤（镜像尝试、URL、HTTP 状态、字节数、解压条目、落位路径、安装器输出、错误堆栈）都写入应用数据目录 `logs/market-YYYY-MM-DD.log`，按天轮转保留 14 天，市场内「日志」按钮直达。安装出问题先看这里。
+- **目录收录**：内置目录随版本发布（`src/data/plugins.json`），「刷新目录」会经镜像拉取仓库根 [`plugins.json`](plugins.json) 增量合并——新插件无需发版即可出现。欢迎 PR 补充插件；出于安全考虑，远程目录里的 `script` 型条目会被自动降级为仅链接，只有随应用发布的内置目录才允许执行安装脚本。
+
 ## 打包
 
 日常使用不需要本地打包，直接去 [Releases](https://github.com/Ikaros-521/antigravity-launcher/releases) 拿安装包。推 `v*` 标签会触发 `.github/workflows/release.yml`，在三个 runner 上分别构建并汇总成一个 Release。
@@ -186,6 +209,7 @@ npm run icons
 - 不写注册表、不改系统代理、不装虚拟网卡；
 - 不关闭任何 TLS 校验或系统安全机制；
 - 渲染进程启用 contextIsolation 与 sandbox，主进程与页面之间只暴露固定的 IPC 接口；
+- 插件市场仅从收录目录声明的 GitHub 仓库经 HTTPS 下载，解压做防路径穿越校验；`script` 型条目的安装器只在用户明确点击「安装」时运行，且远程目录里的条目一律降级为仅链接；补丁型汉化包不代为安装；
 - 代理凭证不会出现在界面和日志里（显示为 `***`）。注意带凭证的代理只有环境变量路径有效，`--proxy-server` 无法携带认证信息。
 
 ## 说明

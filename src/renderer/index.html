@@ -150,6 +150,18 @@
         <button type="button" class="btn ghost" id="btnClearWorkDir" hidden data-i18n="resetDir">恢复默认</button>
       </div>
     </article>
+
+    <article class="channel glass" id="ch05" data-state="idle">
+      <div class="ch-id"><b>CH05</b><span data-i18n="role.ch05">插件市场</span></div>
+      <i class="lamp" aria-hidden="true"></i>
+      <div class="ch-body">
+        <div class="ch-value mono" id="ch05Value">—</div>
+        <div class="ch-meta mono" id="ch05Meta"></div>
+      </div>
+      <div class="ch-acts">
+        <button type="button" class="btn" id="btnMarket" data-i18n="market.open">打开市场</button>
+      </div>
+    </article>
   </main>
 
   <section class="envmap glass" aria-label="注入变量预览">
@@ -267,6 +279,33 @@
       <span>MIT License</span>
       <span data-i18n="foot2">不开 TUN · 不改系统代理</span>
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="marketModal" hidden role="dialog" aria-modal="true" aria-labelledby="marketTitle">
+  <div class="modal glass market-modal">
+    <div class="modal-head">
+      <div class="etiquette" id="marketTitle">PLUGIN MARKET<span class="cn" data-i18n="g.market">／ 插件市场</span></div>
+      <div class="market-head-acts">
+        <button type="button" class="btn ghost btn-sm" id="btnMarketLogs" data-i18n="market.logs">日志</button>
+        <button type="button" class="btn ghost btn-sm" id="btnMarketClose" data-i18n-title="win.close" aria-label="close">×</button>
+      </div>
+    </div>
+    <div class="market-bar">
+      <span class="market-bar-label" data-i18n="market.mirror">镜像源</span>
+      <select class="input mono market-mirror-select" id="marketMirror"></select>
+      <input class="input mono" id="marketMirrorCustom" type="text" data-i18n-ph="market.mirrorCustom" spellcheck="false" hidden>
+      <button type="button" class="btn ghost btn-sm" id="btnTestMirror" data-i18n="market.test">测试</button>
+      <span class="mono market-mirror-result" id="mirrorTestResult"></span>
+      <span class="market-bar-sep" aria-hidden="true"></span>
+      <span class="market-bar-label" data-i18n="market.root">插件目录</span>
+      <span class="mono market-root" id="marketRoot" title=""></span>
+      <button type="button" class="btn ghost btn-sm" id="btnMarketRoot" data-i18n="market.changeRoot">更改</button>
+      <button type="button" class="btn ghost btn-sm" id="btnMarketRootReset" data-i18n="market.resetRoot" hidden>默认</button>
+      <button type="button" class="btn ghost btn-sm" id="btnRefreshCatalog" data-i18n="market.refresh" data-i18n-title="market.refreshTip">刷新目录</button>
+    </div>
+    <div class="market-grid" id="marketGrid"></div>
+    <p class="market-note" data-i18n="market.note"></p>
   </div>
 </div>
 

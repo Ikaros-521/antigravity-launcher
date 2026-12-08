@@ -16,6 +16,9 @@
     "dist:linux": "electron-builder --linux AppImage deb",
     "dist:mac": "electron-builder --mac"
   },
+  "dependencies": {
+    "extract-zip": "^2.0.1"
+  },
   "devDependencies": {
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8"

@@ -28,6 +28,12 @@ const els = {
   consoleBody: $('consoleBody'), envGrid: $('envGrid'),
   plateCn: $('plateCn'), btnMax: $('btnMax'), btnFull: $('btnFull'),
   btnAbout: $('btnAbout'), aboutModal: $('aboutModal'), btnAboutClose: $('btnAboutClose'), aboutVersion: $('aboutVersion'),
+  ch05: $('ch05'), ch05Value: $('ch05Value'), ch05Meta: $('ch05Meta'), btnMarket: $('btnMarket'),
+  marketModal: $('marketModal'), btnMarketClose: $('btnMarketClose'), btnMarketLogs: $('btnMarketLogs'),
+  marketMirror: $('marketMirror'), marketMirrorCustom: $('marketMirrorCustom'),
+  btnTestMirror: $('btnTestMirror'), mirrorTestResult: $('mirrorTestResult'),
+  marketRoot: $('marketRoot'), btnMarketRoot: $('btnMarketRoot'), btnMarketRootReset: $('btnMarketRootReset'),
+  btnRefreshCatalog: $('btnRefreshCatalog'), marketGrid: $('marketGrid'),
 };
 
 let appName = { en: 'Antigravity Launcher', zh: '反重力代理启动器' };
@@ -73,6 +79,9 @@ const state = {
   ipMasked: localStorage.getItem('agy.ipMasked') !== 'false', // 默认隐藏，防截图泄露
   probing: false,
   logs: [],
+  // CH05 plugin market: boot snapshot from main, in-flight installs keyed by
+  // catalog id, and DOM refs per card so progress updates stay cheap.
+  market: { boot: null, busy: {}, cards: new Map() },
 };
 const cur = () => state.profiles[state.tab];
 let statusBusy = false;
@@ -173,6 +182,13 @@ function pushLog(level, k, p) {
   els.consoleBody.scrollTop = els.consoleBody.scrollHeight;
 }
 
+function pushRaw(level, raw) {
+  state.logs.push({ level, raw, ts: Date.now() });
+  if (state.logs.length > 400) state.logs.splice(0, state.logs.length - 400);
+  appendLogLine(state.logs[state.logs.length - 1]);
+  els.consoleBody.scrollTop = els.consoleBody.scrollHeight;
+}
+
 function appendLogLine(entry) {
   const row = document.createElement('div');
   row.className = 'line';
@@ -181,7 +197,8 @@ function appendLogLine(entry) {
   time.textContent = stamp(entry.ts);
   const msg = document.createElement('span');
   msg.className = 'msg';
-  msg.textContent = t(entry.k, entry.p);
+  // Market installer output arrives as raw text (no i18n key fits it).
+  msg.textContent = entry.k ? t(entry.k, entry.p) : (entry.raw || '');
   row.append(time, msg);
   els.consoleBody.appendChild(row);
 }
@@ -313,6 +330,265 @@ function renderWorkDir() {
   }
   els.askDirToggle.setAttribute('aria-checked', String(state.askWorkDir));
 }
+
+/* --- CH05: plugin market ---------------------------------------------------- */
+
+const mirrorHost = m => {
+  if (!m) return t('market.direct');
+  try { return new URL(m).host; } catch { return m; }
+};
+
+const archiveUrl = p => `https://github.com/${p.repo}/archive/refs/heads/${p.branch || 'main'}.zip`;
+const accelUrl = p => {
+  const m = state.market.boot ? state.market.boot.mirror : '';
+  return m ? `${m.replace(/\/+$/, '')}/${archiveUrl(p)}` : archiveUrl(p);
+};
+
+function renderCh05() {
+  const b = state.market.boot;
+  if (!b) { setState(els.ch05, 'idle'); els.ch05Value.textContent = t('ch05.loading'); els.ch05Meta.textContent = ''; return; }
+  const n = Object.keys(b.installed).length;
+  setState(els.ch05, b.rootExists ? 'ok' : 'idle');
+  els.ch05Value.textContent = t('ch05.value', { n, mirror: mirrorHost(b.mirror) });
+  els.ch05Meta.textContent = b.pluginsRoot;
+}
+
+async function marketInit() {
+  try { state.market.boot = await window.launcher.marketBoot(); }
+  catch (e) { console.error('market boot failed:', e); }
+  renderCh05(); renderMarketBar(); renderMarketGrid();
+}
+
+async function marketRefresh() {
+  try { state.market.boot = await window.launcher.marketBoot(); }
+  catch (e) { console.error('market refresh failed:', e); }
+  renderCh05(); renderMarketBar(); renderMarketGrid();
+}
+
+function renderMarketBar() {
+  const b = state.market.boot;
+  if (!b) return;
+  const sel = els.marketMirror;
+  const cur = b.mirror || '';
+  const known = b.mirrors || [];
+  sel.replaceChildren(...known.map(m => {
+    const o = document.createElement('option');
+    o.value = m.url;
+    o.textContent = m.id === 'direct' ? t('market.direct') : m.label;
+    return o;
+  }));
+  const customOpt = document.createElement('option');
+  customOpt.value = '__custom__';
+  customOpt.textContent = t('market.custom');
+  sel.appendChild(customOpt);
+  const isCustom = !!cur && !known.some(m => m.url === cur);
+  sel.value = isCustom ? '__custom__' : (cur || '');
+  els.marketMirrorCustom.hidden = !isCustom;
+  if (isCustom) els.marketMirrorCustom.value = cur;
+  els.marketRoot.textContent = b.pluginsRoot;
+  els.marketRoot.title = b.pluginsRoot;
+  els.btnMarketRootReset.hidden = !b.pluginsRoot || b.pluginsRoot === b.defaultRoot;
+  els.mirrorTestResult.textContent = '';
+}
+
+function mktChip(text, kind) {
+  const s = document.createElement('span');
+  s.className = 'mchip' + (kind ? ` ${kind}` : '');
+  s.textContent = text;
+  return s;
+}
+
+function mktBtn(labelKey, onClick, extra = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn btn-sm2 ' + extra;
+  b.textContent = t(labelKey);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function nodeOk(p, b) {
+  if (!p.requiresNode) return true;
+  return !!b.nodeVersion && b.nodeVersion >= Number(p.requiresNode);
+}
+
+function renderMarketGrid() {
+  const b = state.market.boot;
+  state.market.cards.clear();
+  if (!b || !els.marketGrid) return;
+  const lang = window.I18N.lang === 'en' ? 'en' : 'zh';
+  els.marketGrid.replaceChildren(...(b.catalog || []).map(p => {
+    const card = document.createElement('div');
+    card.className = 'mcard';
+    card.dataset.id = p.id;
+
+    const head = document.createElement('div');
+    head.className = 'mcard-head';
+    const title = document.createElement('div');
+    title.className = 'mcard-title';
+    const name = document.createElement('b');
+    name.textContent = p.name;
+    title.appendChild(name);
+    const badges = document.createElement('div');
+    badges.className = 'mcard-badges';
+    badges.appendChild(mktChip(t(`market.cat.${p.category}`) || p.category, 'cat'));
+    const inst = p.installDir ? b.installed[p.installDir] : null;
+    if (inst) badges.appendChild(mktChip(inst.version ? `v${inst.version}` : t('market.installed'), 'ok'));
+    if (p.requiresNode && !nodeOk(p, b)) badges.appendChild(mktChip(t('market.needsNode', { v: p.requiresNode }), 'warn'));
+    if (p.needsCdp) badges.appendChild(mktChip('CDP', 'warn'));
+    if (p.warn) badges.appendChild(mktChip(t('market.warnPatch'), 'danger'));
+    if (p.downgraded) badges.appendChild(mktChip(t('market.downgraded'), 'warn'));
+    head.append(title, badges);
+
+    const desc = document.createElement('p');
+    desc.className = 'mcard-desc';
+    desc.textContent = (p.desc && (p.desc[lang] || p.desc.zh)) || '';
+
+    const url = document.createElement('span');
+    url.className = 'mcard-url mono';
+    url.textContent = `github.com/${p.repo}`;
+
+    const acts = document.createElement('div');
+    acts.className = 'mcard-acts';
+    const type = p.install && p.install.type;
+    const busy = state.market.busy[p.id];
+    if (type === 'link') {
+      if (p.repo) acts.appendChild(mktBtn('market.copyAccel', ev => copyText(accelUrl(p), ev.currentTarget, 'Mirror URL'), 'ghost'));
+      acts.appendChild(mktBtn('market.visit', () => window.launcher.openExternal(p.homepage || `https://github.com/${p.repo}`)));
+      for (const l of (p.links || [])) {
+        const lb = mktBtn('market.visit', () => window.launcher.openExternal(l.url), 'ghost');
+        lb.textContent = (l.label && (l.label[lang] || l.label.zh)) || t('market.visit');
+        acts.appendChild(lb);
+      }
+    } else {
+      if (busy) {
+        acts.appendChild(mktBtn('market.cancel', () => window.launcher.marketCancel(p.id), 'danger'));
+      } else if (inst) {
+        acts.appendChild(mktBtn('market.update', () => marketInstall(p.id, { update: true }), 'ghost'));
+        acts.appendChild(mktBtn('market.uninstall', () => marketUninstall(p.id), 'danger'));
+      } else {
+        const ib = mktBtn('market.install', () => marketInstall(p.id, {}));
+        if (!nodeOk(p, b)) { ib.disabled = true; ib.title = t('market.needsNode', { v: p.requiresNode }); }
+        acts.appendChild(ib);
+      }
+    }
+
+    const prog = document.createElement('div');
+    prog.className = 'mcard-progress';
+    prog.hidden = !busy;
+    const phase = document.createElement('span');
+    phase.className = 'mk-phase mono';
+    const bar = document.createElement('div');
+    bar.className = 'mbar';
+    const fill = document.createElement('i');
+    bar.appendChild(fill);
+    prog.append(phase, bar);
+
+    card.append(head, desc, url, acts, prog);
+    state.market.cards.set(p.id, { root: card, phase, fill, prog });
+    return card;
+  }));
+  for (const [id, ref] of state.market.cards) updateMarketCard(id, ref);
+}
+
+function updateMarketCard(id, ref) {
+  const r = ref || state.market.cards.get(id);
+  if (!r) return;
+  const busy = state.market.busy[id];
+  r.root.classList.toggle('busy', !!busy);
+  r.prog.hidden = !busy;
+  if (busy) {
+    r.phase.textContent = t(`mkt.ph.${busy.phase || 'resolve'}`, busy.p || {}) + (busy.raw ? `\n${busy.raw}` : '');
+    r.phase.classList.toggle('indeterminate', busy.pct == null);
+    r.fill.style.width = busy.pct == null ? '100%' : `${Math.round(busy.pct * 100)}%`;
+  }
+}
+
+async function marketInstall(id, { update = false } = {}) {
+  if (state.market.busy[id]) return;
+  state.market.busy[id] = { phase: 'resolve', pct: 0 };
+  updateMarketCard(id);
+  renderMarketGrid(); // swap act buttons for the cancel button
+  const r = update ? await window.launcher.marketUpdate(id) : await window.launcher.marketInstall(id);
+  delete state.market.busy[id];
+  if (!r.ok && !r.cancelled && r.errKey) pushLog('err', r.errKey);
+  marketRefresh();
+}
+
+async function marketUninstall(id) {
+  const r = await window.launcher.marketUninstall(id);
+  if (!r.ok && !r.cancelled && r.errKey) pushLog('err', r.errKey);
+  marketRefresh();
+}
+
+window.launcher.onMarketEvent(ev => {
+  if (!ev || ev.id == null) return; // catalog-level events only reach the console
+  const busy = state.market.busy[ev.id];
+  if (ev.raw) {
+    if (busy) {
+      const lines = (busy.raw ? busy.raw.split('\n') : []).concat(ev.raw.split('\n'));
+      busy.raw = lines.slice(-4).join('\n');
+    }
+    if (!els.marketModal.hidden) pushRaw(ev.level || 'sys', ev.raw);
+    return;
+  }
+  if (!busy) return;
+  if (ev.phase) busy.phase = ev.phase;
+  if (ev.pct !== undefined) busy.pct = ev.pct;
+  if (ev.p) busy.p = ev.p;
+  updateMarketCard(ev.id);
+});
+
+els.btnMarket.addEventListener('click', () => {
+  els.marketModal.hidden = false;
+  if (!state.market.boot) marketInit();
+});
+els.btnMarketClose.addEventListener('click', () => { els.marketModal.hidden = true; });
+els.marketModal.addEventListener('click', e => { if (e.target === els.marketModal) els.marketModal.hidden = true; });
+els.btnMarketLogs.addEventListener('click', () => window.launcher.marketOpenLogs());
+
+els.marketMirror.addEventListener('change', async () => {
+  const v = els.marketMirror.value;
+  const isCustom = v === '__custom__';
+  els.marketMirrorCustom.hidden = !isCustom;
+  if (isCustom) { els.marketMirrorCustom.focus(); return; }
+  els.mirrorTestResult.textContent = '';
+  await window.launcher.marketSetSettings({ mirror: v });
+  marketRefresh();
+});
+els.marketMirrorCustom.addEventListener('change', async () => {
+  const v = els.marketMirrorCustom.value.trim();
+  if (!v) return;
+  const r = await window.launcher.marketSetSettings({ mirror: v });
+  if (!r.ok) pushLog('err', r.errKey);
+  marketRefresh();
+});
+els.marketMirrorCustom.addEventListener('keydown', e => { if (e.key === 'Enter') els.marketMirrorCustom.dispatchEvent(new Event('change')); });
+
+els.btnTestMirror.addEventListener('click', async () => {
+  const b = state.market.boot;
+  let url = els.marketMirror.value;
+  if (url === '__custom__') url = els.marketMirrorCustom.value.trim();
+  els.mirrorTestResult.textContent = t('market.testing');
+  const r = await window.launcher.marketTestMirror(url);
+  els.mirrorTestResult.textContent = r.ok
+    ? t('market.mirrorOk', { ms: r.ms })
+    : t('market.mirrorFail', { reason: r.reason || `HTTP ${r.status}` });
+});
+
+els.btnMarketRoot.addEventListener('click', async () => {
+  const b = await window.launcher.marketChooseRoot();
+  if (b) { state.market.boot = b; renderCh05(); renderMarketBar(); renderMarketGrid(); }
+});
+els.btnMarketRootReset.addEventListener('click', async () => {
+  await window.launcher.marketSetSettings({ pluginsRoot: '' });
+  marketRefresh();
+});
+els.btnRefreshCatalog.addEventListener('click', async () => {
+  els.btnRefreshCatalog.disabled = true;
+  try { await window.launcher.marketRefreshCatalog(); } finally { els.btnRefreshCatalog.disabled = false; }
+  marketRefresh();
+});
 
 const epLabel = () => state.best ? `${url(state.best)} · ${state.best.kind}` : '';
 const readyBar = () => state.best
@@ -512,8 +788,9 @@ function renderAdaptiveButtons() {
 }
 
 function repaint() {
-  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
+  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); renderCh05(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
   renderAdaptiveButtons();
+  renderMarketBar(); renderMarketGrid();
   applyWinState(winFlags);
   repaintLogs();
 }
@@ -663,8 +940,11 @@ els.preflightToggle.addEventListener('click', async e => {
   await window.launcher.setPreflight(next);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !els.aboutModal.hidden) { els.aboutModal.hidden = true; return; }
-  if (e.key === 'Enter' && els.aboutModal.hidden && document.activeElement === document.body) doLaunch();
+  if (e.key === 'Escape') {
+    if (!els.aboutModal.hidden) { els.aboutModal.hidden = true; return; }
+    if (!els.marketModal.hidden) { els.marketModal.hidden = true; return; }
+  }
+  if (e.key === 'Enter' && els.aboutModal.hidden && els.marketModal.hidden && document.activeElement === document.body) doLaunch();
 });
 
 els.btnAbout.addEventListener('click', () => { els.aboutModal.hidden = false; });
@@ -790,6 +1070,7 @@ document.querySelectorAll('.winctl button').forEach(b =>
   // Always opens on the desktop client; the tab is a per-session choice.
   syncTargetSeg();
   renderAdaptiveButtons();
+  marketInit();
   pushLog('sys', 'log.ready');
   pushLog('sys', 'log.viewport', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, scrollW: document.documentElement.scrollWidth });
   if (info.platform === 'win32') pushLog('sys', 'log.whyGo');
