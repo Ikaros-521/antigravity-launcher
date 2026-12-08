@@ -33,7 +33,7 @@ const els = {
   marketMirror: $('marketMirror'), marketMirrorCustom: $('marketMirrorCustom'),
   btnTestMirror: $('btnTestMirror'), mirrorTestResult: $('mirrorTestResult'),
   marketRoot: $('marketRoot'), btnMarketRoot: $('btnMarketRoot'), btnMarketRootReset: $('btnMarketRootReset'),
-  btnRefreshCatalog: $('btnRefreshCatalog'), marketGrid: $('marketGrid'),
+  btnRefreshCatalog: $('btnRefreshCatalog'), marketGrid: $('marketGrid'), marketFilter: $('marketFilter'),
 };
 
 let appName = { en: 'Antigravity Launcher', zh: '反重力代理启动器' };
@@ -81,7 +81,7 @@ const state = {
   logs: [],
   // CH05 plugin market: boot snapshot from main, in-flight installs keyed by
   // catalog id, and DOM refs per card so progress updates stay cheap.
-  market: { boot: null, busy: {}, cards: new Map() },
+  market: { boot: null, busy: {}, cards: new Map(), filter: 'all' },
 };
 const cur = () => state.profiles[state.tab];
 let statusBusy = false;
@@ -356,13 +356,13 @@ function renderCh05() {
 async function marketInit() {
   try { state.market.boot = await window.launcher.marketBoot(); }
   catch (e) { console.error('market boot failed:', e); }
-  renderCh05(); renderMarketBar(); renderMarketGrid();
+  renderCh05(); renderMarketBar(); renderMarketFilter(); renderMarketGrid();
 }
 
 async function marketRefresh() {
   try { state.market.boot = await window.launcher.marketBoot(); }
   catch (e) { console.error('market refresh failed:', e); }
-  renderCh05(); renderMarketBar(); renderMarketGrid();
+  renderCh05(); renderMarketBar(); renderMarketFilter(); renderMarketGrid();
 }
 
 function renderMarketBar() {
@@ -412,12 +412,45 @@ function nodeOk(p, b) {
   return !!b.nodeVersion && b.nodeVersion >= Number(p.requiresNode);
 }
 
+const fmtStars = n => n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n);
+
+// The catalog always sorts by GitHub stars (unknown sink to the bottom) —
+// the chips above the grid only narrow what is shown.
+function marketEntries() {
+  const b = state.market.boot;
+  const list = (b.catalog || []).filter(p =>
+    state.market.filter === 'all' || p.category === state.market.filter);
+  return list.sort((x, y) => (y.stars ?? -1) - (x.stars ?? -1)
+    || String(x.name).localeCompare(String(y.name)));
+}
+
+function renderMarketFilter() {
+  const b = state.market.boot;
+  if (!b || !els.marketFilter) return;
+  const cats = [...new Set((b.catalog || []).map(p => p.category).filter(Boolean))];
+  const chips = ['all', ...cats];
+  els.marketFilter.replaceChildren(...chips.map(c => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mchip clickable';
+    btn.setAttribute('aria-pressed', String(state.market.filter === c));
+    btn.textContent = c === 'all' ? t('market.filterAll') : t(`market.cat.${c}`);
+    btn.addEventListener('click', () => {
+      if (state.market.filter === c) return;
+      state.market.filter = c;
+      renderMarketFilter();
+      renderMarketGrid();
+    });
+    return btn;
+  }));
+}
+
 function renderMarketGrid() {
   const b = state.market.boot;
   state.market.cards.clear();
   if (!b || !els.marketGrid) return;
   const lang = window.I18N.lang === 'en' ? 'en' : 'zh';
-  els.marketGrid.replaceChildren(...(b.catalog || []).map(p => {
+  els.marketGrid.replaceChildren(...marketEntries().map(p => {
     const card = document.createElement('div');
     card.className = 'mcard';
     card.dataset.id = p.id;
@@ -431,6 +464,7 @@ function renderMarketGrid() {
     title.appendChild(name);
     const badges = document.createElement('div');
     badges.className = 'mcard-badges';
+    if (p.stars != null) badges.appendChild(mktChip(`★ ${fmtStars(p.stars)}`, 'star'));
     badges.appendChild(mktChip(t(`market.cat.${p.category}`) || p.category, 'cat'));
     const inst = p.installDir ? b.installed[p.installDir] : null;
     if (inst) badges.appendChild(mktChip(inst.version ? `v${inst.version}` : t('market.installed'), 'ok'));
@@ -522,6 +556,16 @@ async function marketUninstall(id) {
 }
 
 window.launcher.onMarketEvent(ev => {
+  if (ev && ev.starsUpdated) {
+    // Background star refresh landed: merge live counts and re-sort in place.
+    if (state.market.boot) {
+      for (const p of state.market.boot.catalog) {
+        if (ev.byRepo && ev.byRepo[p.repo] != null) p.stars = ev.byRepo[p.repo];
+      }
+      renderMarketGrid();
+    }
+    return;
+  }
   if (!ev || ev.id == null) return; // catalog-level events only reach the console
   const busy = state.market.busy[ev.id];
   if (ev.raw) {
@@ -790,7 +834,7 @@ function renderAdaptiveButtons() {
 function repaint() {
   renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); renderCh05(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
   renderAdaptiveButtons();
-  renderMarketBar(); renderMarketGrid();
+  renderMarketBar(); renderMarketFilter(); renderMarketGrid();
   applyWinState(winFlags);
   repaintLogs();
 }

@@ -35,6 +35,9 @@ const SCRIPT_TIMEOUT_MS = 600000;   // 10 min for an entry's own installer
 const ENABLE_TIMEOUT_MS = 45000;
 const MIRROR_TEST_TIMEOUT_MS = 8000;
 const CATALOG_TIMEOUT_MS = 30000;
+const STARS_CACHE_FILE = 'market-stars.json';
+const STARS_TTL_MS = 24 * 3600 * 1000;
+const STARS_TIMEOUT_MS = 6000;      // per mirror attempt, per repo
 
 const defaultPluginsRoot = () => path.join(os.homedir(), '.gemini', 'config', 'plugins');
 const resolvePluginsRoot = cfg => {
@@ -134,6 +137,52 @@ class Market {
     } catch { return null; }
   }
 
+  // Star counts: builtin values ship with the app, the cache refreshes them
+  // daily via the GitHub API so the default sort stays honest between releases.
+  starsCache() {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(this.userData, STARS_CACHE_FILE), 'utf8'));
+      return j && j.byRepo && typeof j.fetchedAt === 'string' ? j : null;
+    } catch { return null; }
+  }
+
+  withStars(entries, cache) {
+    const fresh = cache && Date.now() - Date.parse(cache.fetchedAt) < STARS_TTL_MS;
+    return entries.map(p => ({ ...p, stars: (fresh && cache.byRepo[p.repo]) ?? p.stars ?? null }));
+  }
+
+  // Best-effort live refresh; never throws, never blocks boot. Emits a
+  // starsUpdated event the renderer uses to re-sort the grid in place.
+  async refreshStars() {
+    const repos = [...new Set(this.catalog().map(p => p.repo).filter(Boolean))];
+    const byRepo = {};
+    await Promise.allSettled(repos.map(async repo => {
+      for (const m of this.mirrorChain()) {
+        const url = buildUrl(m, `https://api.github.com/repos/${repo}`);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(new Error('timeout')), STARS_TIMEOUT_MS);
+        try {
+          const res = await this.fetch(url, {
+            signal: controller.signal,
+            headers: { 'user-agent': 'antigravity-launcher', accept: 'application/vnd.github+json' },
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const j = await res.json();
+          if (typeof j.stargazers_count !== 'number') throw new Error('no stargazers_count');
+          byRepo[repo] = j.stargazers_count;
+          return;
+        } catch { /* try the next mirror */ } finally { clearTimeout(timer); }
+      }
+    }));
+    if (!Object.keys(byRepo).length) return null;
+    try {
+      fs.writeFileSync(path.join(this.userData, STARS_CACHE_FILE),
+        JSON.stringify({ fetchedAt: new Date().toISOString(), byRepo }, null, 2));
+    } catch { /* degraded */ }
+    this.emitCb(null, { starsUpdated: true, byRepo });
+    return byRepo;
+  }
+
   // Node version (major) for script-type entries that declare requiresNode.
   nodeVersion() {
     if (!this._nodeP) {
@@ -152,13 +201,17 @@ class Market {
   async boot() {
     const m = this.marketCfg();
     const root = resolvePluginsRoot(this.cfg);
+    const cache = this.starsCache();
+    if (!(cache && Date.now() - Date.parse(cache.fetchedAt) < STARS_TTL_MS)) {
+      this.refreshStars().catch(() => {}); // background; re-sorts via event
+    }
     return {
       mirror: m.mirror,
       mirrors: MIRRORS,
       pluginsRoot: root,
       rootExists: fs.existsSync(root),
       defaultRoot: defaultPluginsRoot(),
-      catalog: this.catalog(),
+      catalog: this.withStars(this.catalog(), cache),
       installed: scanInstalled(root),
       catalogRemoteAt: this.catalogRemoteAt(),
       nodeVersion: await this.nodeVersion(),

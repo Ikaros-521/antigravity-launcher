@@ -13,8 +13,11 @@
         "en": "Local MCP acceleration: batched search, atomic cross-file edits, symbol outline and concurrent checks — cuts roughly a third of LLM rounds and quota. Zero dependencies, no client patching."
       },
       "installDir": "agy-fast",
-      "install": { "type": "archive" },
-      "homepage": "https://github.com/INK-Q/agy-fast"
+      "install": {
+        "type": "archive"
+      },
+      "homepage": "https://github.com/INK-Q/agy-fast",
+      "stars": 4656
     },
     {
       "id": "agy-fast-io",
@@ -27,8 +30,12 @@
         "en": "Minimal rules-only plugin: a single AGENTS.md that changes how the agent searches and reads code, cutting rounds and review waits. No tools, hooks or MCP."
       },
       "installDir": "agy-fast-io",
-      "install": { "type": "archive", "subdir": "plugin" },
-      "homepage": "https://github.com/oil-oil/agy-fast-io"
+      "install": {
+        "type": "archive",
+        "subdir": "plugin"
+      },
+      "homepage": "https://github.com/oil-oil/agy-fast-io",
+      "stars": 178
     },
     {
       "id": "usage-monitor",
@@ -41,8 +48,11 @@
         "en": "Live usage monitor: token usage, TPS and TTFT panel for the Antigravity 2.0 desktop app, IDE and CLI."
       },
       "installDir": "usage-monitor",
-      "install": { "type": "archive" },
-      "homepage": "https://github.com/yuhuan-dev/antigravity-usage-monitor"
+      "install": {
+        "type": "archive"
+      },
+      "homepage": "https://github.com/yuhuan-dev/antigravity-usage-monitor",
+      "stars": 1098
     },
     {
       "id": "superpowers",
@@ -55,8 +65,11 @@
         "en": "Methodology skill pack: brainstorming, planning and TDD workflows that install proven habits into the agent."
       },
       "installDir": "superpowers",
-      "install": { "type": "archive" },
-      "homepage": "https://github.com/obra/superpowers"
+      "install": {
+        "type": "archive"
+      },
+      "homepage": "https://github.com/obra/superpowers",
+      "stars": 334523
     },
     {
       "id": "ponytail",
@@ -69,8 +82,11 @@
         "en": "Code-reuse skill pack: hunt for reusable implementations before writing new code — roughly halved new code in the author's benchmarks."
       },
       "installDir": "ponytail",
-      "install": { "type": "archive" },
-      "homepage": "https://github.com/DietrichGebert/ponytail"
+      "install": {
+        "type": "archive"
+      },
+      "homepage": "https://github.com/DietrichGebert/ponytail",
+      "stars": 206703
     },
     {
       "id": "conductor",
@@ -83,8 +99,11 @@
         "en": "Spec-driven development workflow from the gemini-cli extensions org; maintenance is slow, re-validate after Antigravity upgrades."
       },
       "installDir": "conductor",
-      "install": { "type": "archive" },
-      "homepage": "https://github.com/gemini-cli-extensions/conductor"
+      "install": {
+        "type": "archive"
+      },
+      "homepage": "https://github.com/gemini-cli-extensions/conductor",
+      "stars": 3853
     },
     {
       "id": "obsidian-prism",
@@ -99,14 +118,24 @@
       "installDir": "obsidian-prism",
       "install": {
         "type": "script",
-        "command": { "win": "npm run install:plugin", "unix": "npm run install:plugin" }
+        "command": {
+          "win": "npm run install:plugin",
+          "unix": "npm run install:plugin"
+        }
       },
       "requiresNode": "22",
       "needsCdp": true,
       "homepage": "https://github.com/RMvdesi/obsidian-prism",
       "links": [
-        { "label": { "zh": "图形化安装包（免 Node）", "en": "GUI installer (no Node)" }, "url": "https://github.com/RMvdesi/obsidian-prism/releases" }
-      ]
+        {
+          "label": {
+            "zh": "图形化安装包（免 Node）",
+            "en": "GUI installer (no Node)"
+          },
+          "url": "https://github.com/RMvdesi/obsidian-prism/releases"
+        }
+      ],
+      "stars": 4935
     },
     {
       "id": "agy-powertools",
@@ -128,7 +157,8 @@
       },
       "requiresNode": "22",
       "needsCdp": true,
-      "homepage": "https://github.com/WhiteBr1ck/agy-powertools"
+      "homepage": "https://github.com/WhiteBr1ck/agy-powertools",
+      "stars": 5238
     },
     {
       "id": "agy-capsule",
@@ -140,9 +170,12 @@
         "zh": "输入框底栏状态胶囊：上下文占用、多模型配额、缓存命中与生成速度，悬停展开详情面板，点击可固定。依赖 CDP 调试端口，按仓库文档安装。",
         "en": "Status capsule in the composer bar: context usage, per-model quota, cache hits and generation speed, with a hover panel. Relies on the CDP debug port; install per the repo docs."
       },
-      "install": { "type": "link" },
+      "install": {
+        "type": "link"
+      },
       "needsCdp": true,
-      "homepage": "https://github.com/Lumidarin/agy-capsule"
+      "homepage": "https://github.com/Lumidarin/agy-capsule",
+      "stars": 487
     },
     {
       "id": "antigravity-chinese-localization",
@@ -154,9 +187,12 @@
         "zh": "补丁型一键汉化：深度汉化客户端界面。会修改 Antigravity 安装文件，官方更新可能覆盖，需自行承担风险——市场仅提供链接与教程，不代为安装。",
         "en": "Patch-style deep localization of the client UI. Modifies Antigravity's installed files and may be overwritten by updates — risk is yours; the market links out only."
       },
-      "install": { "type": "link" },
+      "install": {
+        "type": "link"
+      },
       "warn": true,
-      "homepage": "https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization"
+      "homepage": "https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization",
+      "stars": 5378
     },
     {
       "id": "antigravity-hans",
@@ -168,9 +204,12 @@
         "zh": "零改包汉化工具：单文件开箱即用，无需 Node/Python，不破坏官方签名，可一键切换中英文。仍属修改客户端类操作，市场仅提供链接，不代为安装。",
         "en": "Zero-mod localization tool: single file, no Node/Python, leaves the official signature intact and toggles Chinese/English freely. Still modifies the client — link out only."
       },
-      "install": { "type": "link" },
+      "install": {
+        "type": "link"
+      },
       "warn": true,
-      "homepage": "https://github.com/yuexps/Antigravity-Hans"
+      "homepage": "https://github.com/yuexps/Antigravity-Hans",
+      "stars": 1243
     },
     {
       "id": "chrome-devtools-mcp",
@@ -182,8 +221,11 @@
         "zh": "Chrome 官方浏览器调试 MCP：性能、网络、控制台自动化排查。以 MCP 方式接入，按官方文档写入 mcp_config.json 即可，无需装进插件目录。",
         "en": "Official Chrome DevTools MCP: performance, network and console automation. Wired in as an MCP server in mcp_config.json per the official docs — no plugin directory involved."
       },
-      "install": { "type": "link" },
-      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp"
+      "install": {
+        "type": "link"
+      },
+      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "stars": 61828
     }
   ]
 }

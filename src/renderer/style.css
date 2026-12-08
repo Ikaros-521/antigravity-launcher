@@ -475,6 +475,14 @@ html.paused .grain { display: none; }
 .mbar { height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
 .mbar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .25s ease; }
 .mk-phase.indeterminate + .mbar i { width: 100%; animation: throb 1.1s ease-in-out infinite; }
+.market-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.mchip.clickable {
+  cursor: pointer; font-family: var(--font-display); transition: .18s; user-select: none;
+  letter-spacing: .1em; padding: 4px 10px 3px;
+}
+.mchip.clickable:hover { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); }
+.mchip.clickable[aria-pressed="true"] { color: #12100c; border-color: var(--amber); background: var(--amber); }
+.mchip.star { color: var(--amber); border-color: var(--line-strong); }
 .market-note {
   flex: 0 0 auto; font-size: 9.5px; line-height: 1.6; color: var(--ink);
   padding-top: 10px; border-top: 1px solid var(--line);
