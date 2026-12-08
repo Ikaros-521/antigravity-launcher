@@ -28,7 +28,7 @@ const els = {
   consoleBody: $('consoleBody'), envGrid: $('envGrid'),
   plateCn: $('plateCn'), btnMax: $('btnMax'), btnFull: $('btnFull'),
   btnAbout: $('btnAbout'), aboutModal: $('aboutModal'), btnAboutClose: $('btnAboutClose'), aboutVersion: $('aboutVersion'),
-  ch05: $('ch05'), ch05Value: $('ch05Value'), ch05Meta: $('ch05Meta'), btnMarket: $('btnMarket'),
+  btnMarket: $('btnMarket'),
   marketModal: $('marketModal'), btnMarketClose: $('btnMarketClose'), btnMarketLogs: $('btnMarketLogs'),
   marketMirror: $('marketMirror'), marketMirrorCustom: $('marketMirrorCustom'),
   btnTestMirror: $('btnTestMirror'), mirrorTestResult: $('mirrorTestResult'),
@@ -331,12 +331,7 @@ function renderWorkDir() {
   els.askDirToggle.setAttribute('aria-checked', String(state.askWorkDir));
 }
 
-/* --- CH05: plugin market ---------------------------------------------------- */
-
-const mirrorHost = m => {
-  if (!m) return t('market.direct');
-  try { return new URL(m).host; } catch { return m; }
-};
+/* --- plugin market ---------------------------------------------------------- */
 
 const archiveUrl = p => `https://github.com/${p.repo}/archive/refs/heads/${p.branch || 'main'}.zip`;
 const accelUrl = p => {
@@ -344,25 +339,16 @@ const accelUrl = p => {
   return m ? `${m.replace(/\/+$/, '')}/${archiveUrl(p)}` : archiveUrl(p);
 };
 
-function renderCh05() {
-  const b = state.market.boot;
-  if (!b) { setState(els.ch05, 'idle'); els.ch05Value.textContent = t('ch05.loading'); els.ch05Meta.textContent = ''; return; }
-  const n = Object.keys(b.installed).length;
-  setState(els.ch05, b.rootExists ? 'ok' : 'idle');
-  els.ch05Value.textContent = t('ch05.value', { n, mirror: mirrorHost(b.mirror) });
-  els.ch05Meta.textContent = b.pluginsRoot;
-}
-
 async function marketInit() {
   try { state.market.boot = await window.launcher.marketBoot(); }
   catch (e) { console.error('market boot failed:', e); }
-  renderCh05(); renderMarketBar(); renderMarketFilter(); renderMarketGrid();
+  renderMarketBar(); renderMarketFilter(); renderMarketGrid();
 }
 
 async function marketRefresh() {
   try { state.market.boot = await window.launcher.marketBoot(); }
   catch (e) { console.error('market refresh failed:', e); }
-  renderCh05(); renderMarketBar(); renderMarketFilter(); renderMarketGrid();
+  renderMarketBar(); renderMarketFilter(); renderMarketGrid();
 }
 
 function renderMarketBar() {
@@ -429,7 +415,7 @@ function renderMarketFilter() {
   if (!b || !els.marketFilter) return;
   const cats = [...new Set((b.catalog || []).map(p => p.category).filter(Boolean))];
   const chips = ['all', ...cats];
-  els.marketFilter.replaceChildren(...chips.map(c => {
+  const parts = chips.map(c => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'mchip clickable';
@@ -442,7 +428,14 @@ function renderMarketFilter() {
       renderMarketGrid();
     });
     return btn;
-  }));
+  });
+  // Installed count rides at the end of the chip row (was the CH05 card).
+  const n = Object.keys(b.installed || {}).length;
+  const count = document.createElement('span');
+  count.className = 'mchip count';
+  count.textContent = t('market.installedCount', { n });
+  parts.push(count);
+  els.marketFilter.replaceChildren(...parts);
 }
 
 function renderMarketGrid() {
@@ -622,7 +615,7 @@ els.btnTestMirror.addEventListener('click', async () => {
 
 els.btnMarketRoot.addEventListener('click', async () => {
   const b = await window.launcher.marketChooseRoot();
-  if (b) { state.market.boot = b; renderCh05(); renderMarketBar(); renderMarketGrid(); }
+  if (b) { state.market.boot = b; renderMarketBar(); renderMarketGrid(); }
 });
 els.btnMarketRootReset.addEventListener('click', async () => {
   await window.launcher.marketSetSettings({ pluginsRoot: '' });
@@ -832,7 +825,7 @@ function renderAdaptiveButtons() {
 }
 
 function repaint() {
-  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); renderCh05(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
+  renderTunnel(); renderProxy(); renderTarget(); renderRunning(); renderWorkDir(); syncTargetSeg(); renderBar(); renderEnv(); renderLaunchArgs();
   renderAdaptiveButtons();
   renderMarketBar(); renderMarketFilter(); renderMarketGrid();
   applyWinState(winFlags);

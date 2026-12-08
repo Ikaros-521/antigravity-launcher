@@ -54,7 +54,7 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 6. **自定义启动参数（仅桌面端）** — 「INJECTION MAP」区下半段的「LAUNCH ARGS」里可以直接追加任意 Chromium/Electron 开关（支持引号包裹含空格的值），写入后即记住，并与代理参数一起在只读预览里展示最终生效的完整命令行；重复的开关以后写的为准，想覆盖内置代理参数也可以。
 7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/Lumidarin/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
 8. **工作目录（CH04）** — CLI 终端与快捷终端默认在用户目录（如 `C:\Users\<你>`）打开；在 CH04 点「选择目录」可指定并记住一个默认目录，「恢复默认」回到用户目录。开启「启动时选择」后，每次点启动 CLI 都会先弹出目录选择框（取消即不启动），选定的目录同时成为新的默认。
-9. **插件市场（CH05）** — 内置收录 GitHub / B 站社区主流的 Antigravity 插件（加速、界面增强、用量监控、技能包、汉化等），一键安装 / 更新 / 卸载到官方插件目录 `~/.gemini/config/plugins`。下载默认走国内镜像（gh-proxy.com），可切换其它镜像或自定义前缀，单镜像失败自动顺延下一个；安装、异常、卸载全程写入日志文件可回溯。详见[插件市场](#插件市场--plugin-market)。
+9. **插件市场（可选，不装不影响启动）** — 内置收录 GitHub / B 站社区主流的 Antigravity 插件（加速、界面增强、用量监控、技能包、汉化等），一键安装 / 更新 / 卸载到官方插件目录 `~/.gemini/config/plugins`。下载默认走国内镜像（gh-proxy.com），可切换其它镜像或自定义前缀，单镜像失败自动顺延下一个；安装、异常、卸载全程写入日志文件可回溯。详见[插件市场](#插件市场--plugin-market)。
 
 以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，找不到可手动指定）。两边可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
 
@@ -70,7 +70,7 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 
 CLI 终端默认在用户目录打开；在 CH04「工作目录」卡里点「选择目录」可改成一个固定目录（结果会记住），或开启「启动时选择」改为每次启动前弹框选目录。这个目录同时也是「INJECTION MAP」上方快捷终端按钮的打开位置。
 
-要装 agy-fast、obsidian-prism 这类社区插件，点 CH05「插件市场」的「打开市场」：选好镜像源（顶栏可「测试」延迟、可自定义前缀、可改插件目录），在插件卡片上点「安装」即可，装完重启 Antigravity 生效。已有装好的插件会显示版本徽标，可一键「更新」或「卸载」（卸载移入回收站，可恢复）。
+要装 agy-fast、obsidian-prism 这类社区插件，点窗口右上角的「插件市场」按钮：选好镜像源（顶栏可「测试」延迟、可自定义前缀、可改插件目录），在插件卡片上点「安装」即可，装完重启 Antigravity 生效。已有装好的插件会显示版本徽标，可一键「更新」或「卸载」（卸载移入回收站，可恢复）。
 
 macOS 首次打开需要手动放行一次，见 [macOS 放行 · Gatekeeper](#macos-放行--gatekeeper)。
 
@@ -165,7 +165,7 @@ xattr -cr /Applications/Antigravity\ Launcher.app
 
 ## 插件市场 · Plugin Market
 
-CH05 卡片打开插件市场，收录的主流插件分四类安装方式：
+窗口右上角「插件市场」按钮打开市场。它是可选功能，不装任何插件也完全不影响代理启动；收录的主流插件分四类安装方式：
 
 | 方式 | 说明 | 代表插件 |
 |---|---|---|
