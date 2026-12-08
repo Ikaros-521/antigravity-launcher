@@ -476,6 +476,6 @@ html.paused .grain { display: none; }
 .mbar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .25s ease; }
 .mk-phase.indeterminate + .mbar i { width: 100%; animation: throb 1.1s ease-in-out infinite; }
 .market-note {
-  flex: 0 0 auto; font-size: 9.5px; line-height: 1.6; color: var(--ink-faint);
+  flex: 0 0 auto; font-size: 9.5px; line-height: 1.6; color: var(--ink);
   padding-top: 10px; border-top: 1px solid var(--line);
 }
