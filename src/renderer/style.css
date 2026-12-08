@@ -366,6 +366,10 @@ html.paused .grain { display: none; }
   animation: seat .22s cubic-bezier(.16, .84, .3, 1) both;
 }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* A tall modal scrolls as a whole; its children must keep their natural
+   heights or flex-shrink squashes them and overflowing content paints over
+   the siblings below (seen with the market grid overlapping the note). */
+.modal > * { flex-shrink: 0; }
 .modal-head .etiquette { margin-bottom: 0; flex: 1; }
 .btn-sm { padding: 4px 9px; font-size: 13px; line-height: 1; }
 .about-hero {
@@ -413,7 +417,10 @@ html.paused .grain { display: none; }
 }
 
 /* plugin market -------------------------------------------------------------- */
-.market-modal { width: min(900px, 100%); }
+/* Head and mirror bar stay fixed; the grid scrolls inside; the note is a
+   pinned footer. The modal itself must not scroll, or flex-shrink squashes
+   the grid and its overflowing cards paint over the note. */
+.market-modal { width: min(900px, 100%); overflow-y: hidden; }
 .market-head-acts { display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
 .market-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
@@ -431,8 +438,11 @@ html.paused .grain { display: none; }
 }
 .market-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 8px; min-height: 0;
+  gap: 8px; min-height: 0; flex: 1 1 auto; overflow-y: auto; align-content: start;
+  padding-right: 5px;
 }
+.market-grid::-webkit-scrollbar { width: 5px; }
+.market-grid::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
 .mcard {
   display: flex; flex-direction: column; gap: 7px; padding: 11px 13px;
   border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--inset);
@@ -465,4 +475,7 @@ html.paused .grain { display: none; }
 .mbar { height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
 .mbar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .25s ease; }
 .mk-phase.indeterminate + .mbar i { width: 100%; animation: throb 1.1s ease-in-out infinite; }
-.market-note { font-size: 9.5px; line-height: 1.6; color: var(--ink-faint); padding-top: 2px; }
+.market-note {
+  flex: 0 0 auto; font-size: 9.5px; line-height: 1.6; color: var(--ink-faint);
+  padding-top: 10px; border-top: 1px solid var(--line);
+}
