@@ -20,6 +20,7 @@
     <div class="rail-right">
       <span class="chip" id="osChip">—</span>
       <span class="chip ghost" id="revChip">REV —</span>
+      <button type="button" class="chip chip-btn upd-chip" id="updChip" hidden data-i18n="upd.badge">有新版</button>
       <button type="button" class="chip chip-btn" id="btnMarket" data-i18n="market.open">插件市场</button>
       <button type="button" class="chip chip-btn" id="btnAbout" data-i18n="about.btn">关于</button>
       <div class="seg" id="langSeg" role="group" aria-label="语言 / Language">
@@ -213,7 +214,31 @@
         <div class="about-name">Antigravity Launcher <span class="about-ver mono" id="aboutVersion">v—</span></div>
         <div class="about-desc" data-i18n="about.desc">给 Google Antigravity 桌面客户端与 agy CLI 用的进程级代理启动器</div>
       </div>
-      <button type="button" class="btn-copy btn-action" data-external="https://github.com/Ikaros-521/antigravity-launcher" data-i18n="about.repo">GitHub 仓库</button>
+      <div class="about-hero-acts">
+        <button type="button" class="btn-copy btn-action" id="btnCheckUpdate" data-i18n="upd.check">检查更新</button>
+        <button type="button" class="btn-copy btn-action" data-external="https://github.com/Ikaros-521/antigravity-launcher" data-i18n="about.repo">GitHub 仓库</button>
+      </div>
+    </div>
+    <div class="upd-panel" id="updatePanel" hidden>
+      <div class="upd-versions mono">
+        <span data-i18n="upd.cur">当前</span> <b id="updCurVer">v—</b>
+        <span class="upd-arrow">→</span>
+        <span data-i18n="upd.new">最新</span> <b id="updNewVer" class="upd-new">v—</b>
+      </div>
+      <div class="etiquette">RELEASE NOTES<span class="cn" data-i18n="upd.notes">／更新说明</span></div>
+      <pre class="upd-notes mono" id="updNotes"></pre>
+      <div class="upd-progress" id="updProgress" hidden>
+        <span class="upd-phase mono" id="updPhase"></span>
+        <div class="mbar"><i id="updFill"></i></div>
+      </div>
+      <div class="upd-acts">
+        <button type="button" class="btn btn-sm2" id="btnDownloadUpd" hidden data-i18n="upd.download">下载更新</button>
+        <button type="button" class="btn ghost btn-sm2" id="btnCancelUpd" hidden data-i18n="upd.cancel">取消下载</button>
+        <button type="button" class="btn btn-sm2" id="btnInstallUpd" hidden data-i18n="upd.install">安装更新</button>
+        <button type="button" class="btn ghost btn-sm2" id="btnOpenReleases" data-i18n="upd.releases">前往 Releases</button>
+      </div>
+      <p class="upd-err" id="updErr" hidden></p>
+      <p class="upd-hint" data-i18n="upd.hint"></p>
     </div>
     <div class="about-section">
       <div class="etiquette">RELATED PROJECTS<span class="cn" data-i18n="g.related">／ 相关项目推荐</span></div>

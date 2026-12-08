@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('launcher', {
   marketChooseRoot: () => ipcRenderer.invoke('market-choose-plugins-root'),
   marketRefreshCatalog: () => ipcRenderer.invoke('market-refresh-catalog'),
   marketOpenLogs: () => ipcRenderer.invoke('market-open-logs'),
+  checkUpdate: opts => ipcRenderer.invoke('update-check', opts),
+  downloadUpdate: payload => ipcRenderer.invoke('update-download', payload),
+  cancelUpdate: () => ipcRenderer.invoke('update-cancel'),
+  installUpdate: filePath => ipcRenderer.invoke('update-install', filePath),
+  openReleases: () => ipcRenderer.invoke('update-open-releases'),
   win: action => ipcRenderer.send('win', action),
   onLog: fn => on('log', fn),
   onCandidate: fn => on('probe:candidate', fn),
@@ -41,4 +46,6 @@ contextBridge.exposeInMainWorld('launcher', {
   onVisibility: fn => on('visibility', fn),
   onWinState: fn => on('win-state', fn),
   onMarketEvent: fn => on('market:event', fn),
+  onUpdateProgress: fn => on('update:progress', fn),
+  onUpdateFound: fn => on('update:found', fn),
 });

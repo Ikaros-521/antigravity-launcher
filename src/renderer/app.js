@@ -28,6 +28,11 @@ const els = {
   consoleBody: $('consoleBody'), envGrid: $('envGrid'),
   plateCn: $('plateCn'), btnMax: $('btnMax'), btnFull: $('btnFull'),
   btnAbout: $('btnAbout'), aboutModal: $('aboutModal'), btnAboutClose: $('btnAboutClose'), aboutVersion: $('aboutVersion'),
+  updChip: $('updChip'), btnCheckUpdate: $('btnCheckUpdate'),
+  updatePanel: $('updatePanel'), updCurVer: $('updCurVer'), updNewVer: $('updNewVer'), updNotes: $('updNotes'),
+  updProgress: $('updProgress'), updPhase: $('updPhase'), updFill: $('updFill'),
+  btnDownloadUpd: $('btnDownloadUpd'), btnCancelUpd: $('btnCancelUpd'), btnInstallUpd: $('btnInstallUpd'),
+  btnOpenReleases: $('btnOpenReleases'), updErr: $('updErr'),
   btnMarket: $('btnMarket'),
   marketModal: $('marketModal'), btnMarketClose: $('btnMarketClose'), btnMarketLogs: $('btnMarketLogs'),
   marketMirror: $('marketMirror'), marketMirrorCustom: $('marketMirrorCustom'),
@@ -82,6 +87,8 @@ const state = {
   // CH05 plugin market: boot snapshot from main, in-flight installs keyed by
   // catalog id, and DOM refs per card so progress updates stay cheap.
   market: { boot: null, busy: {}, cards: new Map(), filter: 'all' },
+  // App self-update: check result, download phase, downloaded installer path.
+  upd: { phase: 'idle', info: null, filePath: null },
 };
 const cur = () => state.profiles[state.tab];
 let statusBusy = false;
@@ -575,6 +582,118 @@ window.launcher.onMarketEvent(ev => {
   if (ev.p) busy.p = ev.p;
   updateMarketCard(ev.id);
 });
+
+/* --- app self-update --------------------------------------------------------- */
+
+const fmtBytes = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.round((n || 0) / 1024)}KB`;
+const fmtSpeed = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB/s` : `${Math.round((n || 0) / 1024)}KB/s`;
+
+function renderUpd() {
+  const u = state.upd;
+  const has = u.info && u.info.ok && u.info.hasUpdate;
+  els.updChip.hidden = !has;
+  if (has) els.updChip.textContent = t('upd.badge', { v: u.info.latestVersion });
+  els.updatePanel.hidden = !has;
+  if (!has) return;
+  const { info } = u;
+  els.updCurVer.textContent = `v${info.currentVersion}`;
+  els.updNewVer.textContent = `v${info.latestVersion}`;
+  els.updNotes.textContent = info.releaseNotes || t('upd.noNotes');
+  const downloading = u.phase === 'downloading';
+  els.updProgress.hidden = !(downloading || u.phase === 'ready');
+  els.btnDownloadUpd.hidden = downloading || !!u.filePath;
+  els.btnCancelUpd.hidden = !downloading;
+  els.btnInstallUpd.hidden = !u.filePath;
+  els.updErr.hidden = !u.error;
+  if (u.error) els.updErr.textContent = u.error;
+}
+
+async function doCheckUpdate(manual) {
+  if (state.upd.phase === 'checking' || state.upd.phase === 'downloading') return;
+  state.upd.phase = 'checking';
+  els.btnCheckUpdate.disabled = true;
+  els.btnCheckUpdate.textContent = t('upd.checking');
+  try {
+    const res = await window.launcher.checkUpdate({ manual });
+    state.upd.phase = 'idle';
+    if (res.ok && res.hasUpdate) {
+      state.upd.info = res;
+      renderUpd();
+      if (!els.aboutModal.hidden) return;
+      pushLog('warn', 'log.updFound', { v: res.latestVersion });
+    } else if (res.ok) {
+      pushLog('ok', 'log.updLatest');
+    } else if (manual) {
+      pushLog('err', 'log.updCheckFail', { reason: res.error || 'unreachable' });
+    }
+  } catch (e) {
+    state.upd.phase = 'idle';
+    if (manual) pushLog('err', 'log.updCheckFail', { reason: e.message });
+  } finally {
+    els.btnCheckUpdate.disabled = false;
+    els.btnCheckUpdate.textContent = t('upd.check');
+    renderUpd();
+  }
+}
+
+async function doDownloadUpdate() {
+  const info = state.upd.info;
+  if (!info || !info.asset || state.upd.phase === 'downloading') return;
+  state.upd.phase = 'downloading';
+  state.upd.error = null;
+  renderUpd();
+  const r = await window.launcher.downloadUpdate({
+    downloadUrl: info.asset.downloadUrl,
+    fileName: info.asset.name,
+    manifestUrl: info.asset.manifestUrl,
+  });
+  if (r.ok) {
+    state.upd.filePath = r.filePath;
+    state.upd.phase = 'ready';
+    pushLog('ok', 'log.updReady', { file: info.asset.name });
+  } else if (r.cancelled) {
+    state.upd.phase = 'idle';
+    pushLog('sys', 'log.updCancel');
+  } else {
+    state.upd.phase = 'idle';
+    state.upd.error = t('log.updDlFail', { reason: r.error || 'failed' });
+    pushLog('err', 'log.updDlFail', { reason: r.error || 'failed' });
+  }
+  renderUpd();
+}
+
+window.launcher.onUpdateProgress(p => {
+  if (state.upd.phase !== 'downloading') return;
+  els.updFill.style.width = p.percent == null ? '100%' : `${Math.round(p.percent * 100)}%`;
+  els.updFill.classList.toggle('indeterminate', p.percent == null);
+  els.updPhase.textContent = p.percent == null
+    ? t('upd.phase.dlIndet', { transferred: fmtBytes(p.transferred) })
+    : t('upd.phase.dl', { pct: `${Math.round(p.percent * 100)}%`, speed: fmtSpeed(p.speed), transferred: fmtBytes(p.transferred), total: fmtBytes(p.total) });
+});
+
+window.launcher.onUpdateFound(res => {
+  if (!res || !res.hasUpdate) return;
+  state.upd.info = res;
+  renderUpd();
+});
+
+els.updChip.addEventListener('click', () => { els.aboutModal.hidden = false; renderUpd(); });
+els.btnCheckUpdate.addEventListener('click', () => doCheckUpdate(true));
+els.btnDownloadUpd.addEventListener('click', doDownloadUpdate);
+els.btnCancelUpd.addEventListener('click', async () => {
+  await window.launcher.cancelUpdate();
+  state.upd.phase = 'idle';
+  renderUpd();
+});
+els.btnInstallUpd.addEventListener('click', async () => {
+  if (!state.upd.filePath) return;
+  els.btnInstallUpd.disabled = true;
+  const r = await window.launcher.installUpdate(state.upd.filePath);
+  els.btnInstallUpd.disabled = false;
+  if (r.ok) pushLog('ok', 'log.updInstalling');
+  else pushLog('err', 'log.updInstallFail', { reason: r.error || 'failed' });
+});
+els.btnOpenReleases.addEventListener('click', () => window.launcher.openReleases());
 
 els.btnMarket.addEventListener('click', () => {
   els.marketModal.hidden = false;

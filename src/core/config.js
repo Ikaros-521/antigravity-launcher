@@ -4,7 +4,7 @@ const path = require('path');
 class Config {
   constructor(dir) {
     this.file = path.join(dir, 'config.json');
-    this.data = { proxyUrl: null, targetPath: null, rememberTarget: true, lastProbe: null, workDir: null, askWorkDir: false, preflight: true, cliPath: null, launchedDesktop: null, cdpDebug: false, extraArgs: '', market: { mirror: 'https://gh-proxy.com/', pluginsRoot: '', installed: {} } };
+    this.data = { proxyUrl: null, targetPath: null, rememberTarget: true, lastProbe: null, workDir: null, askWorkDir: false, preflight: true, cliPath: null, launchedDesktop: null, cdpDebug: false, extraArgs: '', market: { mirror: 'https://gh-proxy.com/', pluginsRoot: '', installed: {} }, autoCheckUpdate: true };
     this.load();
   }
 

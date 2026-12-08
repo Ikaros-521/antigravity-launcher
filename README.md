@@ -55,6 +55,7 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/Lumidarin/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
 8. **工作目录（CH04）** — CLI 终端与快捷终端默认在用户目录（如 `C:\Users\<你>`）打开；在 CH04 点「选择目录」可指定并记住一个默认目录，「恢复默认」回到用户目录。开启「启动时选择」后，每次点启动 CLI 都会先弹出目录选择框（取消即不启动），选定的目录同时成为新的默认。
 9. **插件市场（可选，不装不影响启动）** — 内置收录 GitHub / B 站社区主流的 Antigravity 插件（加速、界面增强、用量监控、技能包、汉化等），一键安装 / 更新 / 卸载到官方插件目录 `~/.gemini/config/plugins`。下载默认走国内镜像（gh-proxy.com），可切换其它镜像或自定义前缀，单镜像失败自动顺延下一个；安装、异常、卸载全程写入日志文件可回溯。详见[插件市场](#插件市场--plugin-market)。
+10. **应用自更新** — 「关于」弹窗内「检查更新」：从 GitHub Releases 拉取最新版本与更新说明，按平台自动挑选安装包（Windows 选 Setup、macOS 选对应架构 dmg、Linux 选 AppImage），下载走当前市场镜像加速（失败自动顺延），并用 electron-builder 的 `latest*.yml` 里的 sha512 校验完整性后才允许安装；点「安装更新」运行安装包，本应用自动退出交接。启动后也会静默检查一次，发现新版仅在顶栏亮「有新版 v*」徽标、不打扰使用；portable 版不支持原地更新，请到 Releases 手动下载。
 
 以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，找不到可手动指定）。两边可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
 

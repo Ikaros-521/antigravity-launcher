@@ -8,11 +8,13 @@ const proxy = require('./core/proxy');
 const launch = require('./core/launch');
 const MLog = require('./core/mlog');
 const { Market } = require('./core/market');
+const { UpdateManager, RELEASES_PAGE_URL } = require('./core/updater');
 
 let win = null;
 let cfg = null;
 let mlog = null;
 let market = null;
+let updater = null;
 let lastBestProxy = null;
 // The desktop client this launcher started: { pid, at, bootAt, verified }.
 let launchedDesktop = null;
@@ -519,6 +521,21 @@ ipcMain.handle('market-open-logs', async () => {
   await shell.openPath(mlog.dir);
 });
 
+/* --- app self-update -------------------------------------------------------- */
+
+ipcMain.handle('update-check', (e, opts) => updater.check(opts || {}));
+
+ipcMain.handle('update-download', (e, payload = {}) => updater.download({
+  downloadUrl: payload.downloadUrl,
+  fileName: payload.fileName,
+  manifestUrl: payload.manifestUrl,
+  onProgress: p => emit('update:progress', p),
+}));
+
+ipcMain.handle('update-cancel', () => ({ cancelled: updater.cancel() }));
+ipcMain.handle('update-install', (e, filePath) => updater.install(filePath));
+ipcMain.handle('update-open-releases', () => shell.openExternal(RELEASES_PAGE_URL));
+
 
 ipcMain.on('win', (e, action) => {
   if (!win) return;
@@ -548,6 +565,25 @@ app.whenReady().then(() => {
     emit: marketEmit,
     trash: p => shell.trashItem(p),
   });
+  updater = new UpdateManager({
+    cfg,
+    appVersion: app.getVersion(),
+    mlog,
+    emit: (channel, payload) => emit(channel, payload),
+  });
+  // Silent update check shortly after boot; a found update surfaces as the
+  // rail chip + console line, never as a modal. Failures stay in the log.
+  if (cfg.data.autoCheckUpdate !== false) {
+    setTimeout(async () => {
+      try {
+        const res = await updater.check({ manual: false });
+        if (res.hasUpdate) {
+          log('warn', 'log.updFound', { v: res.latestVersion });
+          emit('update:found', res);
+        }
+      } catch { /* background check is best-effort */ }
+    }, 5000);
+  }
   // A client left running by an earlier launcher run: trusted only after its
   // start time is checked, which launchedPidAmong does on first sight.
   const saved = cfg.data.launchedDesktop;
@@ -562,4 +598,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 // An install in flight when the window closes: abort it so no orphaned
 // download keeps running after the app is gone.
-app.on('will-quit', () => { if (market) market.cancelAll(); });
+app.on('will-quit', () => {
+  if (market) market.cancelAll();
+  if (updater) updater.cancel();
+});
