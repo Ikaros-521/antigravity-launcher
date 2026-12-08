@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 const Config = require('./core/config');
 const detect = require('./core/detect');
 const proxy = require('./core/proxy');
@@ -507,7 +508,16 @@ ipcMain.handle('market-choose-plugins-root', async () => {
 });
 
 ipcMain.handle('market-refresh-catalog', () => market.refreshCatalog());
-ipcMain.handle('market-open-logs', () => shell.openPath(mlog.dir));
+// Open today's log file straight in the default text editor; fall back to
+// the folder when nothing has been logged yet (or the file has no viewer).
+ipcMain.handle('market-open-logs', async () => {
+  const file = mlog.file();
+  if (fs.existsSync(file)) {
+    const err = await shell.openPath(file);
+    if (!err) return;
+  }
+  await shell.openPath(mlog.dir);
+});
 
 
 ipcMain.on('win', (e, action) => {
