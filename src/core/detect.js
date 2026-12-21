@@ -112,7 +112,9 @@ function linuxCandidates() {
   // the real path there and nothing else does.
   for (const dir of [path.join(process.env.HOME || '', '.local', 'share', 'applications'), '/usr/share/applications']) {
     if (!fs.existsSync(dir)) continue;
-    for (const f of fs.readdirSync(dir)) {
+    let files;
+    try { files = fs.readdirSync(dir); } catch { continue; }
+    for (const f of files) {
       if (!/antigrav/i.test(f) || !f.endsWith('.desktop')) continue;
       try {
         const exec = fs.readFileSync(path.join(dir, f), 'utf8').match(/^Exec=(.+)$/m);
@@ -178,7 +180,7 @@ function cliCandidates() {
 // somewhere outside the usual folders; trust the shell before giving up.
 function cliOnPath() {
   const lookup = process.platform === 'win32'
-    ? spawnSync('where', [CLI_EXE], { encoding: 'utf8', timeout: 4000 })
+    ? spawnSync('where', [CLI_EXE], { encoding: 'utf8', timeout: 4000, windowsHide: true })
     : spawnSync('sh', ['-c', `command -v ${CLI_EXE}`], { encoding: 'utf8', timeout: 4000 });
   const hit = (lookup.stdout || '').split('\n').map(s => s.trim()).find(Boolean);
   return hit && exists(hit) ? hit : null;

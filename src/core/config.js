@@ -1,10 +1,31 @@
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('crypto');
+
+const DEFAULT_CONFIG = {
+  proxyUrl: null,
+  targetPath: null,
+  rememberTarget: true,
+  lastProbe: null,
+  workDir: null,
+  askWorkDir: false,
+  preflight: true,
+  cliPath: null,
+  launchedDesktop: null,
+  cdpDebug: false,
+  extraArgs: '',
+  soundAlerts: true,
+  soundVolume: 0.75,
+  groupBadges: true,
+  autoCheckUpdate: true,
+  market: { mirror: 'https://gh-proxy.com/', pluginsRoot: '', installed: {} },
+};
 
 class Config {
   constructor(dir) {
     this.file = path.join(dir, 'config.json');
-    this.data = { proxyUrl: null, targetPath: null, rememberTarget: true, lastProbe: null, workDir: null, askWorkDir: false, preflight: true, cliPath: null, launchedDesktop: null, cdpDebug: false, extraArgs: '', market: { mirror: 'https://gh-proxy.com/', pluginsRoot: '', installed: {} }, autoCheckUpdate: true };
+    // A shallow spread would share the nested market object across instances.
+    this.data = structuredClone(DEFAULT_CONFIG);
     this.load();
   }
 
@@ -18,14 +39,29 @@ class Config {
     return this;
   }
 
-  save() {
+  save(data = this.data) {
+    const json = JSON.stringify(data, null, 2);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+    const temp = `${this.file}.${randomUUID()}.tmp`;
+    const fd = fs.openSync(temp, 'wx', 0o600);
+    try {
+      try {
+        fs.writeFileSync(fd, json);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(temp, this.file);
+    } catch (err) {
+      try { fs.unlinkSync(temp); } catch { /* ignore cleanup error */ }
+      throw err;
+    }
   }
 
   set(patch) {
-    this.data = { ...this.data, ...patch };
-    this.save();
+    const next = { ...this.data, ...patch };
+    this.save(next);
+    this.data = next;
     return this.data;
   }
 }

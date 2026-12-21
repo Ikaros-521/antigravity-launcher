@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('launcher', {
   setProxy: url => ipcRenderer.invoke('set-proxy', url),
   setPreflight: on => ipcRenderer.invoke('set-preflight', on),
   setLaunchArgs: patch => ipcRenderer.invoke('set-launch-args', patch),
+  setCompanionConfig: patch => ipcRenderer.invoke('set-companion-config', patch),
   openExternal: url => ipcRenderer.invoke('open-external', url),
   marketBoot: () => ipcRenderer.invoke('market-boot'),
   marketInstall: id => ipcRenderer.invoke('market-install', id),
@@ -48,4 +49,6 @@ contextBridge.exposeInMainWorld('launcher', {
   onMarketEvent: fn => on('market:event', fn),
   onUpdateProgress: fn => on('update:progress', fn),
   onUpdateFound: fn => on('update:found', fn),
+  onCompanionStatus: fn => on('companion:status', fn),
+  onCompanionSound: fn => on('companion:sound', fn),
 });
