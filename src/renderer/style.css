@@ -226,6 +226,12 @@ code { font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
 }
 .channel[hidden] { display: none; }
 .ch05-acts { align-items: center; flex-wrap: wrap; gap: 6px; -webkit-app-region: no-drag; }
+/* Narrow windows: CH05's five controls take a row of their own below the text
+ * instead of wrapping into a sliver beside it. */
+@media (max-width: 1199px) {
+  #ch05 { row-gap: 8px; }
+  .ch05-acts { grid-column: 2 / -1; justify-content: flex-start; }
+}
 .pf-toggle-sm { padding: 5px 9px; font-size: 9px; gap: 5px; }
 .btn-ch05 { padding: 6px 9px 5px; font-size: 9.5px; letter-spacing: .08em; }
 .btn-ch05.playing { color: var(--green); border-color: var(--green); background: var(--green-soft); }
