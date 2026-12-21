@@ -1,6 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { MiniWebSocket } = require('./ws-mini');
 
 const EVENT_BINDING = '__agLauncherCompanionEvent';
 const SOUND_ENGINE_PATH = path.join(__dirname, '..', 'renderer', 'sound-engine.js');
@@ -106,6 +107,14 @@ function buildTeardownExpression() {
   return '(() => { try { window.__agLauncherCompanion?.destroy?.(); delete window.__agLauncherCompanion; return "destroyed"; } catch { return "err"; } })()';
 }
 
+// Electron before 35 embeds Node 20, whose main process has no global
+// WebSocket, so the CDP transport falls back to the bundled client there.
+function resolveWebSocketCtor(WebSocketCtor, globalObj = globalThis) {
+  if (typeof WebSocketCtor === 'function') return WebSocketCtor;
+  if (typeof globalObj.WebSocket === 'function') return globalObj.WebSocket;
+  return MiniWebSocket;
+}
+
 class CdpClient {
   constructor(ws) {
     this.ws = ws;
@@ -155,7 +164,7 @@ class CdpClient {
     ws.addEventListener('error', () => finalize('CDP error'));
   }
 
-  static connect(wsUrl, { WebSocketCtor = globalThis.WebSocket, timeoutMs = 2500 } = {}) {
+  static connect(wsUrl, { WebSocketCtor = resolveWebSocketCtor(), timeoutMs = 2500 } = {}) {
     if (typeof WebSocketCtor !== 'function') {
       return Promise.reject(new Error('WebSocket unavailable'));
     }
@@ -217,7 +226,7 @@ function createCompanionManager({
   onLog = null,
   portFile = resolvePortFile(),
   fetchFn = globalThis.fetch,
-  WebSocketCtor = globalThis.WebSocket,
+  WebSocketCtor = resolveWebSocketCtor(),
 } = {}) {
   const attached = new Map();
   let timer = null;
@@ -488,6 +497,7 @@ module.exports = {
   buildInjectExpression,
   buildUpdateExpression,
   buildTeardownExpression,
+  resolveWebSocketCtor,
   CdpClient,
   createCompanionManager,
 };
