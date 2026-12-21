@@ -91,7 +91,10 @@ body {
   position: relative; z-index: 1; height: 100vh; padding: 18px 20px 20px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 264px;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  /* The channel list gives way first: its row shrinks and the cards scroll, so
+   * the injection map keeps its full height and never clips the launch-args
+   * form. Whatever height is left over still goes to that map. */
+  grid-template-rows: auto auto minmax(0, auto) minmax(min-content, 1fr) auto;
   grid-template-areas:
     "rail    rail"
     "scope   console"
@@ -202,6 +205,17 @@ code { font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
 .channels { grid-area: chan; display: flex; flex-direction: column; gap: 7px; min-height: 0; }
 .channels-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; margin-bottom: 2px; }
 .channels-head .etiquette { margin-bottom: 0; flex: 1; }
+/* The cards scroll inside this list while the channel head above stays put. The
+ * bottom padding hangs into the row gap so the last card keeps its shadow —
+ * except while scrolling (class set by app.js), when it stays inside the row
+ * and a clipped card keeps its gap to the injection map. */
+.channel-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 7px;
+  padding-bottom: 12px; margin-bottom: -12px; overflow-x: hidden; overflow-y: auto; }
+.channel-list.scrolls { margin-bottom: 0; }
+/* Cards keep their height and let the list scroll; never squash to fit. */
+.channel-list > .channel { flex: 0 0 auto; }
+.channel-list::-webkit-scrollbar { width: 5px; }
+.channel-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
 /* per-target tab: each tab keeps its own channels and its own launch state */
 .tab-seg { -webkit-app-region: no-drag; flex: 0 0 auto; }
 .tab-seg span[role="button"] { font-size: 9px; padding: 5px 11px 4px; }
@@ -359,6 +373,19 @@ html.paused .grain { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* Short windows cannot give the injection map its full height without leaving
+ * the channel list a sliver. There the map takes a scrollable band of up to
+ * 170px instead, with the launch-args form above the read-only variable grid,
+ * and the list keeps at least 110px. */
+@media (max-height: 789px) {
+  .chassis { grid-template-rows: auto auto minmax(110px, 1fr) minmax(0, 170px) auto; }
+  .envmap { overflow-x: hidden; overflow-y: auto; }
+  .envmap > .env-grid { order: 1; margin-top: 10px; }
+  .envmap > .env-note { order: 2; }
+  .envmap::-webkit-scrollbar { width: 5px; }
+  .envmap::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
 }
 
 @media (max-width: 780px) {

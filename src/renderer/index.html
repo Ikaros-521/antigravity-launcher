@@ -94,87 +94,89 @@
       </span>
     </div>
 
-    <article class="channel glass" id="ch01" data-state="idle">
-      <div class="ch-id"><b>CH01</b><span data-i18n="role.ch01">代理端点</span></div>
-      <i class="lamp" aria-hidden="true"></i>
-      <div class="ch-body">
-        <div class="ch-value mono" id="ch01Value">—</div>
-        <div class="ch-meta mono" id="ch01Meta"></div>
-      </div>
-      <div class="ch-acts">
-        <button type="button" class="btn" id="btnRetarget" data-i18n="reprobe">重新探测</button>
-        <button type="button" class="btn ghost" id="btnProxyManual" data-i18n="manual">手动指定</button>
-      </div>
-      <div class="ch-form" id="proxyForm" hidden>
-        <input class="input mono" id="proxyInput" type="text" data-i18n-ph="proxyPlaceholder" spellcheck="false">
-        <button type="button" class="btn" id="proxyApply" data-i18n="apply">写入</button>
-        <button type="button" class="btn ghost" id="proxyClear" data-i18n="clear">清除</button>
-      </div>
-    </article>
+    <div class="channel-list">
+      <article class="channel glass" id="ch01" data-state="idle">
+        <div class="ch-id"><b>CH01</b><span data-i18n="role.ch01">代理端点</span></div>
+        <i class="lamp" aria-hidden="true"></i>
+        <div class="ch-body">
+          <div class="ch-value mono" id="ch01Value">—</div>
+          <div class="ch-meta mono" id="ch01Meta"></div>
+        </div>
+        <div class="ch-acts">
+          <button type="button" class="btn" id="btnRetarget" data-i18n="reprobe">重新探测</button>
+          <button type="button" class="btn ghost" id="btnProxyManual" data-i18n="manual">手动指定</button>
+        </div>
+        <div class="ch-form" id="proxyForm" hidden>
+          <input class="input mono" id="proxyInput" type="text" data-i18n-ph="proxyPlaceholder" spellcheck="false">
+          <button type="button" class="btn" id="proxyApply" data-i18n="apply">写入</button>
+          <button type="button" class="btn ghost" id="proxyClear" data-i18n="clear">清除</button>
+        </div>
+      </article>
 
-    <article class="channel glass" id="ch02" data-state="idle">
-      <div class="ch-id"><b>CH02</b><span data-i18n="role.ch02">客户端二进制</span></div>
-      <i class="lamp" aria-hidden="true"></i>
-      <div class="ch-body">
-        <div class="ch-value mono" id="ch02Value">—</div>
-        <div class="ch-meta mono" id="ch02Meta"></div>
-      </div>
-      <div class="ch-acts">
-        <button type="button" class="btn ghost" id="btnChoose" data-i18n="choose">手动选择</button>
-        <button type="button" class="btn ghost" id="btnChooseCli" data-i18n="chooseCli" data-i18n-title="tip.chooseCli">选择 CLI</button>
-      </div>
-    </article>
+      <article class="channel glass" id="ch02" data-state="idle">
+        <div class="ch-id"><b>CH02</b><span data-i18n="role.ch02">客户端二进制</span></div>
+        <i class="lamp" aria-hidden="true"></i>
+        <div class="ch-body">
+          <div class="ch-value mono" id="ch02Value">—</div>
+          <div class="ch-meta mono" id="ch02Meta"></div>
+        </div>
+        <div class="ch-acts">
+          <button type="button" class="btn ghost" id="btnChoose" data-i18n="choose">手动选择</button>
+          <button type="button" class="btn ghost" id="btnChooseCli" data-i18n="chooseCli" data-i18n-title="tip.chooseCli">选择 CLI</button>
+        </div>
+      </article>
 
-    <article class="channel glass" id="ch03" data-state="idle">
-      <div class="ch-id"><b>CH03</b><span data-i18n="role.ch03">进程树</span></div>
-      <i class="lamp" aria-hidden="true"></i>
-      <div class="ch-body">
-        <div class="ch-value mono" id="ch03Value">—</div>
-        <div class="ch-meta mono" id="ch03Meta"></div>
-      </div>
-      <div class="ch-acts">
-        <button type="button" class="btn danger" id="btnKill" hidden data-i18n="kill">终止残留实例</button>
-      </div>
-    </article>
+      <article class="channel glass" id="ch03" data-state="idle">
+        <div class="ch-id"><b>CH03</b><span data-i18n="role.ch03">进程树</span></div>
+        <i class="lamp" aria-hidden="true"></i>
+        <div class="ch-body">
+          <div class="ch-value mono" id="ch03Value">—</div>
+          <div class="ch-meta mono" id="ch03Meta"></div>
+        </div>
+        <div class="ch-acts">
+          <button type="button" class="btn danger" id="btnKill" hidden data-i18n="kill">终止残留实例</button>
+        </div>
+      </article>
 
-    <article class="channel glass" id="ch04" data-state="idle">
-      <div class="ch-id"><b>CH04</b><span data-i18n="role.ch04">工作目录</span></div>
-      <i class="lamp" aria-hidden="true"></i>
-      <div class="ch-body">
-        <div class="ch-value mono" id="ch04Value">—</div>
-        <div class="ch-meta mono" id="ch04Meta"></div>
-      </div>
-      <div class="ch-acts">
-        <span class="pf-toggle" id="askDirToggle" role="switch" aria-checked="false" data-i18n-title="ch04.askTip">
-          <i aria-hidden="true"></i><b data-i18n="ch04.ask">启动时选择</b>
-        </span>
-        <button type="button" class="btn ghost" id="btnChooseWorkDir" data-i18n="chooseDir">选择目录</button>
-        <button type="button" class="btn ghost" id="btnClearWorkDir" hidden data-i18n="resetDir">恢复默认</button>
-      </div>
-    </article>
+      <article class="channel glass" id="ch04" data-state="idle">
+        <div class="ch-id"><b>CH04</b><span data-i18n="role.ch04">工作目录</span></div>
+        <i class="lamp" aria-hidden="true"></i>
+        <div class="ch-body">
+          <div class="ch-value mono" id="ch04Value">—</div>
+          <div class="ch-meta mono" id="ch04Meta"></div>
+        </div>
+        <div class="ch-acts">
+          <span class="pf-toggle" id="askDirToggle" role="switch" aria-checked="false" data-i18n-title="ch04.askTip">
+            <i aria-hidden="true"></i><b data-i18n="ch04.ask">启动时选择</b>
+          </span>
+          <button type="button" class="btn ghost" id="btnChooseWorkDir" data-i18n="chooseDir">选择目录</button>
+          <button type="button" class="btn ghost" id="btnClearWorkDir" hidden data-i18n="resetDir">恢复默认</button>
+        </div>
+      </article>
 
-    <article class="channel glass" id="ch05" data-state="idle">
-      <div class="ch-id"><b>CH05</b><span data-i18n="role.ch05">会话增强</span></div>
-      <i class="lamp" aria-hidden="true"></i>
-      <div class="ch-body">
-        <div class="ch-value mono" id="ch05Value">—</div>
-        <div class="ch-meta mono" id="ch05Meta"></div>
-      </div>
-      <div class="ch-acts ch05-acts">
-        <button type="button" class="pf-toggle pf-toggle-sm" id="soundToggle" role="switch" aria-checked="true" data-i18n-title="tip.soundToggle">
-          <i aria-hidden="true"></i><b data-i18n="ch05.sound">音效</b>
-        </button>
-        <button type="button" class="pf-toggle pf-toggle-sm" id="badgesToggle" role="switch" aria-checked="true" data-i18n-title="tip.badgesToggle">
-          <i aria-hidden="true"></i><b data-i18n="ch05.badges">分组计数</b>
-        </button>
-        <label class="vol-wrap" data-i18n-title="tip.soundVolume">
-          <span class="vol-ico" aria-hidden="true">♪</span>
-          <input type="range" class="vol-slider" id="soundVolume" min="0" max="100" step="5" value="75" aria-label="Volume">
-        </label>
-        <button type="button" class="btn ghost btn-ch05" id="btnTestComplete" data-i18n="ch05.testComplete" data-i18n-title="tip.testComplete">试听完成</button>
-        <button type="button" class="btn ghost btn-ch05" id="btnTestQuestion" data-i18n="ch05.testQuestion" data-i18n-title="tip.testQuestion">试听询问</button>
-      </div>
-    </article>
+      <article class="channel glass" id="ch05" data-state="idle">
+        <div class="ch-id"><b>CH05</b><span data-i18n="role.ch05">会话增强</span></div>
+        <i class="lamp" aria-hidden="true"></i>
+        <div class="ch-body">
+          <div class="ch-value mono" id="ch05Value">—</div>
+          <div class="ch-meta mono" id="ch05Meta"></div>
+        </div>
+        <div class="ch-acts ch05-acts">
+          <button type="button" class="pf-toggle pf-toggle-sm" id="soundToggle" role="switch" aria-checked="true" data-i18n-title="tip.soundToggle">
+            <i aria-hidden="true"></i><b data-i18n="ch05.sound">音效</b>
+          </button>
+          <button type="button" class="pf-toggle pf-toggle-sm" id="badgesToggle" role="switch" aria-checked="true" data-i18n-title="tip.badgesToggle">
+            <i aria-hidden="true"></i><b data-i18n="ch05.badges">分组计数</b>
+          </button>
+          <label class="vol-wrap" data-i18n-title="tip.soundVolume">
+            <span class="vol-ico" aria-hidden="true">♪</span>
+            <input type="range" class="vol-slider" id="soundVolume" min="0" max="100" step="5" value="75" aria-label="Volume">
+          </label>
+          <button type="button" class="btn ghost btn-ch05" id="btnTestComplete" data-i18n="ch05.testComplete" data-i18n-title="tip.testComplete">试听完成</button>
+          <button type="button" class="btn ghost btn-ch05" id="btnTestQuestion" data-i18n="ch05.testQuestion" data-i18n-title="tip.testQuestion">试听询问</button>
+        </div>
+      </article>
+    </div>
   </main>
 
   <section class="envmap glass" aria-label="注入变量预览">
