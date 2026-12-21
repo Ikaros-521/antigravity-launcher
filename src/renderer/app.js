@@ -1009,27 +1009,6 @@ function repaint() {
   repaintLogs();
 }
 
-/* --- channel list --------------------------------------------------------- */
-
-// In a short window the card list scrolls instead of squeezing the injection
-// map. While it scrolls, the padding kept for the last card's shadow counts
-// towards the row, so a clipped card keeps its gap to the map below.
-const channelList = document.querySelector('.channel-list');
-function fitChannelList() {
-  if (!channelList) return;
-  const shadow = parseFloat(getComputedStyle(channelList).paddingBottom) || 0;
-  // Both states must reach the same verdict here, or the class would flip-flop.
-  const scrolling = channelList.classList.contains('scrolls');
-  channelList.classList.toggle('scrolls', channelList.scrollHeight > channelList.clientHeight + (scrolling ? shadow : 0));
-}
-// Toggling the class resizes the observed list, so it happens on the next frame
-// rather than inside the observer's own delivery loop.
-const fitChannelListLater = () => requestAnimationFrame(fitChannelList);
-if (channelList) {
-  new ResizeObserver(fitChannelListLater).observe(channelList);
-  channelList.querySelectorAll('.channel').forEach(card => new ResizeObserver(fitChannelListLater).observe(card));
-}
-
 /* --- copy helpers --------------------------------------------------------- */
 
 async function copyText(text, btn, typeName) {

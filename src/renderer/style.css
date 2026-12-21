@@ -91,21 +91,21 @@ body {
   position: relative; z-index: 1; height: 100vh; padding: 18px 20px 20px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 264px;
-  /* The channel list gives way first: its row shrinks and the cards scroll, so
-   * the injection map keeps its full height and never clips the launch-args
-   * form. Whatever height is left over still goes to that map. */
-  grid-template-rows: auto auto minmax(0, auto) minmax(min-content, 1fr) auto;
+  /* One adaptive column: channels and the injection map flow and scroll
+   * together, while launch args get their own row above the launch bar so the
+   * form is fully visible at every window size. */
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     "rail    rail"
     "scope   console"
-    "chan    console"
-    "env     console"
+    "flow    console"
+    "args    console"
     "launch  console";
   gap: 14px 16px;
 }
 .chassis > * { animation: seat .55s cubic-bezier(.16, .84, .3, 1) both; }
 .rail { animation-delay: .02s; } .scope { animation-delay: .08s; }
-.channels { animation-delay: .16s; } .envmap { animation-delay: .22s; }
+.flow { animation-delay: .16s; } .args-block { animation-delay: .22s; }
 .launchbar { animation-delay: .28s; } .console { animation-delay: .12s; }
 @keyframes seat { from { opacity: 0; transform: translateY(14px); } }
 
@@ -202,20 +202,19 @@ body.platform-darwin .hint-mac { display: block; }
 code { font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
 
 /* channels ----------------------------------------------------------------- */
-.channels { grid-area: chan; display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+/* The whole left column scrolls as one flow: cards and the injection map keep
+ * their natural height, nothing is clipped by a neighbouring panel. */
+.flow { grid-area: flow; min-height: 0; display: flex; flex-direction: column; gap: 14px;
+  overflow-x: hidden; overflow-y: auto; }
+.flow > * { flex: 0 0 auto; }
+/* The injection map stretches with the column, so a tall window shows the
+ * cards, the map and the args card without a hole at the bottom of the flow. */
+.flow > .envmap { flex: 1 0 auto; }
+.flow::-webkit-scrollbar { width: 5px; }
+.flow::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+.channels { display: flex; flex-direction: column; gap: 7px; }
 .channels-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; margin-bottom: 2px; }
 .channels-head .etiquette { margin-bottom: 0; flex: 1; }
-/* The cards scroll inside this list while the channel head above stays put. The
- * bottom padding hangs into the row gap so the last card keeps its shadow —
- * except while scrolling (class set by app.js), when it stays inside the row
- * and a clipped card keeps its gap to the injection map. */
-.channel-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 7px;
-  padding-bottom: 12px; margin-bottom: -12px; overflow-x: hidden; overflow-y: auto; }
-.channel-list.scrolls { margin-bottom: 0; }
-/* Cards keep their height and let the list scroll; never squash to fit. */
-.channel-list > .channel { flex: 0 0 auto; }
-.channel-list::-webkit-scrollbar { width: 5px; }
-.channel-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
 /* per-target tab: each tab keeps its own channels and its own launch state */
 .tab-seg { -webkit-app-region: no-drag; flex: 0 0 auto; }
 .tab-seg span[role="button"] { font-size: 9px; padding: 5px 11px 4px; }
@@ -283,7 +282,7 @@ code { font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
 .input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
 
 /* injection map ------------------------------------------------------------ */
-.envmap { grid-area: env; min-height: 0; overflow: hidden; padding: 13px 17px 14px;
+.envmap { padding: 13px 17px 14px;
   display: flex; flex-direction: column; }
 .env-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .env-header .etiquette { margin-bottom: 0; flex: 1; }
@@ -308,7 +307,9 @@ code { font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
 .env-note { margin-top: auto; padding-top: 10px; font-size: 9.5px; line-height: 1.6; color: var(--ink-dim); }
 
 /* launch args (desktop) ----------------------------------------------------- */
-.args-block { margin-top: 11px; padding-top: 11px; border-top: 1px dashed var(--line-strong);
+/* Its own card on a dedicated grid row: never squeezed, never clipped, the
+ * form stays reachable no matter how short the window is. */
+.args-block { grid-area: args; padding: 13px 17px 14px;
   display: flex; flex-direction: column; gap: 9px; -webkit-app-region: no-drag; }
 .args-block .env-header { margin-bottom: 0; }
 .args-form { margin-top: 0; padding-top: 0; border-top: 0; }
@@ -381,24 +382,22 @@ html.paused .grain { display: none; }
   * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
 
+/* Short windows: the ping lanes yield their height so the channel cards keep a
+ * usable strip (96px floor) while tunnel, args and the launch bar stay whole. */
+@media (max-height: 759px) {
+  .lanes { display: none; }
+  .chassis { grid-template-rows: auto auto minmax(96px, 1fr) auto auto; }
+}
+
 /* Short windows cannot give the injection map its full height without leaving
  * the channel list a sliver. There the map takes a scrollable band of up to
  * 170px instead, with the launch-args form above the read-only variable grid,
  * and the list keeps at least 110px. */
-@media (max-height: 789px) {
-  .chassis { grid-template-rows: auto auto minmax(110px, 1fr) minmax(0, 170px) auto; }
-  .envmap { overflow-x: hidden; overflow-y: auto; }
-  .envmap > .env-grid { order: 1; margin-top: 10px; }
-  .envmap > .env-note { order: 2; }
-  .envmap::-webkit-scrollbar { width: 5px; }
-  .envmap::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
-}
-
 @media (max-width: 780px) {
   .chassis {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "rail" "scope" "chan" "env" "launch" "console";
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "rail" "scope" "flow" "args" "launch" "console";
   }
   .console { max-height: 150px; }
   .channel { grid-template-columns: 66px 14px minmax(0, 1fr); gap: 10px; }
