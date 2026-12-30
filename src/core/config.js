@@ -5,6 +5,7 @@ const { randomUUID } = require('crypto');
 const DEFAULT_CONFIG = {
   proxyUrl: null,
   targetPath: null,
+  geminiPath: null,
   rememberTarget: true,
   lastProbe: null,
   workDir: null,
@@ -12,6 +13,7 @@ const DEFAULT_CONFIG = {
   preflight: true,
   cliPath: null,
   launchedDesktop: null,
+  launchedGemini: null,
   cdpDebug: false,
   extraArgs: '',
   soundAlerts: true,

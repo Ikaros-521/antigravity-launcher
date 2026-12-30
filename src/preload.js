@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('launcher', {
   launch: payload => ipcRenderer.invoke('launch', payload),
   quitInstances: pids => ipcRenderer.invoke('quit-instances', pids),
   chooseTarget: () => ipcRenderer.invoke('choose-target'),
+  chooseGemini: () => ipcRenderer.invoke('choose-gemini'),
   chooseCli: () => ipcRenderer.invoke('choose-cli'),
   status: () => ipcRenderer.invoke('status'),
   chooseWorkDir: () => ipcRenderer.invoke('choose-work-dir'),

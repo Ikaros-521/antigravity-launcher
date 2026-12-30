@@ -1,8 +1,8 @@
 # Antigravity Launcher · 反重力代理启动器
 
-给 Google Antigravity 桌面客户端用的**进程级代理启动器**。它不接管整机网络，只在启动 Antigravity 的那一刻把代理信息塞进它的进程树。
+给 Google Antigravity 桌面客户端、**Gemini 桌面应用**与 `agy` CLI 用的**进程级代理启动器**。它不接管整机网络，只在启动目标程序的那一刻把代理信息塞进它的进程树。
 
-A process-local proxy launcher for the Google Antigravity desktop client. It gives Antigravity and its child processes their own proxy environment instead of putting the whole machine behind TUN.
+A process-local proxy launcher for the Google Antigravity desktop client, the **Gemini desktop app** and the `agy` CLI. It gives the target and its child processes their own proxy environment instead of putting the whole machine behind TUN.
 
 支持 Windows / macOS / Linux。不开 TUN，不改系统代理，不需要管理员权限。
 
@@ -44,20 +44,33 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 
 环境变量只能在**创建进程时**继承，无法事后注入正在运行的进程。这就是为什么必须由本工具来启动 Antigravity，也为什么必须先退干净旧实例。
 
+### Gemini 桌面应用有什么不同
+
+Gemini 桌面应用不是 Electron 程序：macOS 上是原生 Swift 应用（内嵌 WKWebView），Windows 上是原生外壳套 WebView2，它还自带一份 `agy`。所以同一套环境变量注入对它**部分生效**，具体看平台：
+
+| 层 | 怎么找代理 | 本工具能否注入 |
+|---|---|---|
+| 内嵌 gRPC（Gemini 后端的主要通道） | 读 `grpc_proxy` / `https_proxy` / `http_proxy` | ✅ 环境变量 |
+| 自带的 `agy`（Go） | 只读环境变量 | ✅ 环境变量 |
+| Windows 上的 WebView2 界面 | 系统代理，或 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` | ✅ 本工具会写入该变量（`--proxy-server`） |
+| macOS 上的 WKWebView 网页内容 | **只读系统代理** | ❌ 进程内无法覆盖 |
+
+实际影响：macOS 上 Gemini 的对话、Agent 能力走代理没问题；应用内嵌的网页登录、网页预览这类 WKWebView 内容仍跟随系统代理——如果系统没开代理，这部分可能加载不出来，这是 macOS 的限制而不是本工具漏了什么。Gemini 没有 CDP，所以「CDP 调试」开关、自定义启动参数和 CH05 会话增强对它不生效，只对 Antigravity 桌面端有效。
+
 ## 它做什么
 
-1. **定位客户端** — 扫描各平台常见安装目录，并用同目录下的 `resources/bin/language_server` 二次确认，避免认错同名程序。macOS 会读 `Info.plist` 的 `CFBundleExecutable` 拿到真实内层二进制。找不到就手动指定，结果会记住。
+1. **定位客户端** — 扫描各平台常见安装目录，并用同目录下的 `resources/bin/language_server` 二次确认，避免认错同名程序。macOS 会读 `Info.plist` 的 `CFBundleExecutable` 拿到真实内层二进制。找不到就手动指定，结果会记住。Gemini 桌面应用单独定位（macOS 校验 bundle id `com.google.GeminiMacOS`，排除各种第三方同名壳；Windows 查 `%LOCALAPPDATA%\Google\Gemini\Gemini.exe`），同样可以手动指定并记住。
 2. **验证代理** — 先读系统代理（Windows 注册表 / macOS `scutil --proxy` / Linux `gsettings` + 环境变量），再扫常见本地端口。每个候选都要通过**真实握手**：同时尝试 HTTP CONNECT 和 SOCKS5，对 `accounts.google.com` 和 `daily-cloudcode-pa.googleapis.com` 两个目标分别验证，据此判定 `http` / `socks5` / `mixed` / `dead`。端口能连上不等于它是可用代理，这里不靠猜。域名交给代理解析，因为本机 DNS 正是被污染的一环。
 3. **检查残留实例 / 显示启动状态** — CH03 实时反映目标是否在运行。经本工具启动的桌面端显示「已启动」，关掉启动器再打开也认得（记下 PID，并核对进程的真实启动时间，因为 Windows 会复用 PID）；不是经本工具启动的实例亮红并给出终止按钮，不会假装启动成功。实例退出后自动回到「未启动」。CLI tab 只把运行中的 agy 进程数当作信息显示，不阻塞启动。
 4. **前置校验（默认开启，可关闭）** — 启动前在同一代理上真实请求一次 `https://www.google.com/generate_204`（TLS 证书校验原样保留）。握手成功只证明本地代理"接受了请求"，不保证它真的能通到 Google——节点失效、订阅过期时照样能骗过握手探测。校验失败自动重试一次，仍不通就取消启动并说明原因；用启动条右侧的「校验」开关关闭。
 5. **启动** — 注入 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 及小写变体，附带 `--proxy-server` 把 Chromium 层也钉在同一端点，然后拉起进程。界面下方会预览将要写入的完整变量表。
-6. **自定义启动参数（仅桌面端）** — 「INJECTION MAP」区下半段的「LAUNCH ARGS」里可以直接追加任意 Chromium/Electron 开关（支持引号包裹含空格的值），写入后即记住，并与代理参数一起在只读预览里展示最终生效的完整命令行；重复的开关以后写的为准，想覆盖内置代理参数也可以。
-7. **CDP 调试开关** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/Lumidarin/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。
+6. **自定义启动参数（仅 Antigravity 桌面端）** — 「INJECTION MAP」区下半段的「LAUNCH ARGS」里可以直接追加任意 Chromium/Electron 开关（支持引号包裹含空格的值），写入后即记住，并与代理参数一起在只读预览里展示最终生效的完整命令行；重复的开关以后写的为准，想覆盖内置代理参数也可以。Gemini 是原生程序、CLI 在终端里运行，两者都不读 Chromium 开关，只走环境变量注入。
+7. **CDP 调试开关（仅 Antigravity 桌面端）** — 勾选后启动时会追加 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`：端口 0 让 Chromium 自选空闲端口，并把结果写到 `%APPDATA%\Antigravity\DevToolsActivePort`（其余平台在各自用户数据目录），[agy-capsule](https://github.com/Lumidarin/agy-capsule)、[obsidian-prism](https://github.com/RMvdesi/obsidian-prism) 这类靠 CDP 往界面里注入 UI 的插件读到该文件即可连上。默认关闭。Gemini 桌面应用没有 CDP，这个开关对它不生效。
 8. **工作目录（CH04）** — CLI 终端与快捷终端默认在用户目录（如 `C:\Users\<你>`）打开；在 CH04 点「选择目录」可指定并记住一个默认目录，「恢复默认」回到用户目录。开启「启动时选择」后，每次点启动 CLI 都会先弹出目录选择框（取消即不启动），选定的目录同时成为新的默认。
 9. **插件市场（可选，不装不影响启动）** — 内置收录 GitHub / B 站社区主流的 Antigravity 插件（加速、界面增强、用量监控、技能包、汉化等），一键安装 / 更新 / 卸载到官方插件目录 `~/.gemini/config/plugins`。下载默认走国内镜像（gh-proxy.com），可切换其它镜像或自定义前缀，单镜像失败自动顺延下一个；安装、异常、卸载全程写入日志文件可回溯。详见[插件市场](#插件市场--plugin-market)。
 10. **应用自更新** — 「关于」弹窗内「检查更新」：从 GitHub Releases 拉取最新版本与更新说明，按平台自动挑选安装包（Windows 选 Setup、macOS 选对应架构 dmg、Linux 选 AppImage），下载走当前市场镜像加速（失败自动顺延），并用 electron-builder 的 `latest*.yml` 里的 sha512 校验完整性后才允许安装；点「安装更新」运行安装包，本应用自动退出交接。启动后也会静默检查一次，发现新版仅在顶栏亮「有新版 v*」徽标、不打扰使用；portable 版不支持原地更新，请到 Releases 手动下载。
 
-以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，找不到可手动指定）。两边可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
+以上对**终端 CLI（`agy`）**同样适用：通道区上方的「桌面版 / Gemini / CLI」切换会加载各自独立的通道状态与启动状态，点启动时会在注入了同一组代理环境变量的终端里直接运行 `agy`（扫描 `%LOCALAPPDATA%\agy\bin` 等常见位置，macOS 还会认 `Gemini.app/Contents/Helpers/agy` 这份自带副本，找不到可手动指定）。三个目标可以各自启动、同时运行、互不干扰。CLI 是你终端里的交互会话，本工具不托管它的生命周期，也不会把它误判为残留实例。
 
 `NO_PROXY` 固定包含 loopback。这不是可选项：Antigravity 的 UI 由本地 Go 服务在 `127.0.0.1` 提供，OAuth 回调也监听 localhost，代理接管回环地址会直接白屏。
 
@@ -65,7 +78,7 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 
 到 [Releases](https://github.com/Ikaros-521/antigravity-launcher/releases) 下载对应平台的安装包，装好直接运行即可，不需要装 Node。
 
-打开后自动完成探测，三条通道全绿即可点底部启动条。代理端口非典型时用「手动指定」填 `http://127.0.0.1:12345` 或 `socks5://127.0.0.1:12345`。启动条右侧的「校验」开关控制启动前的 Google 可达性检查（默认开启，选择会记住）。通道区上方的「桌面版 / CLI」切换决定启动目标，每次打开都停在桌面版，两边通道状态与启动状态相互独立。
+打开后自动完成探测，三条通道全绿即可点底部启动条。代理端口非典型时用「手动指定」填 `http://127.0.0.1:12345` 或 `socks5://127.0.0.1:12345`。启动条右侧的「校验」开关控制启动前的 Google 可达性检查（默认开启，选择会记住）。通道区上方的「桌面版 / Gemini / CLI」切换决定启动目标，每次打开都停在桌面版，三者的通道状态与启动状态相互独立。
 
 需要给 Antigravity 传额外启动参数（比如让 agy-capsule 之类的 CDP 插件连上），打开「LAUNCH ARGS」区：勾选「CDP 调试」一键追加 `--remote-debugging-port=0`，或在输入框里写任意参数后点「写入」，下方会实时预览最终生效的完整命令行。这些设置只影响桌面端，改动立即保存。
 
@@ -147,8 +160,8 @@ xattr -cr /Applications/Antigravity\ Launcher.app
 
 ### 4. macOS 使用与权限小贴士
 
-- **客户端自动定位与手动选择**：本工具会扫描 `/Applications`、`~/Applications` 并通过 `mdfind` 查找 `Antigravity.app`（读取 `Info.plist` 的 `CFBundleExecutable` 并验证 `Contents/Resources/bin/language_server`）。若你把客户端装在非常规路径需要点击「手动指定」，macOS 文件选择框默认需要选到 `.app` 内部的可执行文件（通常为 `/Applications/Antigravity.app/Contents/MacOS/Antigravity`），可在选择窗口按下 `Cmd + Shift + G` 粘贴路径直达。
-- **系统代理与自动化授权**：代理探测通过 `scutil --proxy` 读取 macOS 系统代理（HTTP / HTTPS / SOCKS）。首次启动 CLI（`agy`）、点击快捷终端（调用原生 **Terminal.app**）或自动唤起 Antigravity 窗口时，系统可能会弹出「“Antigravity Launcher”想要控制“Terminal” / “Antigravity”」的自动化授权提示，点击 **「允许 / 好」** 即可。
+- **客户端自动定位与手动选择**：本工具会扫描 `/Applications`、`~/Applications` 并通过 `mdfind` 查找 `Antigravity.app`（读取 `Info.plist` 的 `CFBundleExecutable` 并验证 `Contents/Resources/bin/language_server`）。若你把客户端装在非常规路径需要点击「手动指定」，macOS 文件选择框默认需要选到 `.app` 内部的可执行文件（通常为 `/Applications/Antigravity.app/Contents/MacOS/Antigravity`），可在选择窗口按下 `Cmd + Shift + G` 粘贴路径直达。Gemini 桌面应用同理，定位依据是 bundle id `com.google.GeminiMacOS`，手动指定时选到 `/Applications/Gemini.app/Contents/MacOS/Gemini`。Google 没有发布 Linux 版 Gemini 桌面应用，Linux 上只能手动指定。
+- **系统代理与自动化授权**：代理探测通过 `scutil --proxy` 读取 macOS 系统代理（HTTP / HTTPS / SOCKS）。首次启动 CLI（`agy`）、点击快捷终端（调用原生 **Terminal.app**）或自动唤起 Antigravity / Gemini 窗口时，系统可能会弹出「“Antigravity Launcher”想要控制“Terminal” / “Antigravity”」这样的自动化授权提示，点击 **「允许 / 好」** 即可。
 - **窗口与 Dock 行为**：标题栏保留 macOS 原生红绿灯按钮；关闭窗口后应用默认驻留在 Dock，点击 Dock 图标可重新打开窗口，完全退出请使用 `Cmd + Q` 或右键 Dock 图标选择退出。
 
 ### 5. 如何彻底消除弹窗（开发者说明）

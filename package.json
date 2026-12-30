@@ -1,7 +1,7 @@
 {
   "name": "antigravity-launcher",
   "version": "1.8.0",
-  "description": "Cross-platform process-local proxy launcher for Google Antigravity",
+  "description": "Cross-platform process-local proxy launcher for Google Antigravity, the Gemini desktop app and the agy CLI",
   "main": "src/main.js",
   "author": {
     "name": "Ikaros-521",

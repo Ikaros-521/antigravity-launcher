@@ -17,17 +17,22 @@ let mlog = null;
 let market = null;
 let updater = null;
 let lastBestProxy = null;
-// The desktop client this launcher started: { pid, at, bootAt, verified }.
-let launchedDesktop = null;
+// The desktop clients this launcher started, one record per target:
+// { pid, at, bootAt, verified }.
+const launched = { desktop: null, gemini: null };
+// Config keys are kept separate per target so an existing config.json keeps
+// its remembered Antigravity record untouched.
+const LAUNCHED_KEYS = { desktop: 'launchedDesktop', gemini: 'launchedGemini' };
+const TARGET_KINDS = ['desktop', 'gemini', 'cli'];
 let companion = null;
 let lastCompanionStatus = null;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const bootTime = () => Date.now() - os.uptime() * 1000;
 
-function forgetLaunched() {
-  launchedDesktop = null;
-  if (cfg.data.launchedDesktop) cfg.set({ launchedDesktop: null });
+function forgetLaunched(kind) {
+  launched[kind] = null;
+  if (cfg.data[LAUNCHED_KEYS[kind]]) cfg.set({ [LAUNCHED_KEYS[kind]]: null });
 }
 
 // Is the running client the one this launcher started? A PID on its own is no
@@ -35,19 +40,19 @@ function forgetLaunched() {
 // run is checked against the process's real start time before it is trusted.
 // Elsewhere there is no cheap way to read that time, so the check falls back
 // to "same boot", which at least rules out everything before a restart.
-async function launchedPidAmong(running) {
-  const rec = launchedDesktop;
+async function launchedPidAmong(kind, running) {
+  const rec = launched[kind];
   if (!rec) return null;
-  if (!running.some(r => r.pid === rec.pid)) { forgetLaunched(); return null; }
+  if (!running.some(r => r.pid === rec.pid)) { forgetLaunched(kind); return null; }
   if (!rec.verified) {
     let mine = false;
     if (process.platform === 'win32') {
       const startedAt = await launch.processStartEpoch(rec.pid);
-      mine = launchedDesktop === rec && startedAt !== null && Math.abs(startedAt - rec.at) < 15000;
+      mine = launched[kind] === rec && startedAt !== null && Math.abs(startedAt - rec.at) < 15000;
     } else {
       mine = Math.abs(bootTime() - rec.bootAt) < 3600 * 1000;
     }
-    if (!mine) { forgetLaunched(); return null; }
+    if (!mine) { forgetLaunched(kind); return null; }
     rec.verified = true;
   }
   return rec.pid;
@@ -60,11 +65,14 @@ function processStatus() {
   if (!statusInFlight) {
     statusInFlight = (async () => {
       const list = await launch.listProcesses();
-      const running = launch.pickRunning(list, resolveTarget().path);
+      const desktop = resolveTarget();
+      const gemini = resolveGeminiTarget();
+      const desktopRunning = launch.pickRunning(list, desktop.path);
+      const geminiRunning = launch.pickRunning(list, gemini.path, detect.GEMINI_EXE);
       return {
-        running,
+        desktop: { running: desktopRunning, launchedPid: await launchedPidAmong('desktop', desktopRunning) },
+        gemini: { running: geminiRunning, launchedPid: await launchedPidAmong('gemini', geminiRunning) },
         sessions: launch.pickCliSessions(list),
-        launchedPid: await launchedPidAmong(running),
       };
     })().finally(() => { statusInFlight = null; });
   }
@@ -82,6 +90,25 @@ function resolveTarget() {
   const saved = cfg.data.targetPath && detect.exists(cfg.data.targetPath)
     && detect.isTargetCandidate(cfg.data.targetPath) ? cfg.data.targetPath : null;
   return saved ? detect.pack(saved, 'saved') : detect.detect();
+}
+
+// Detection is re-run by the probe; the 4-second status poll only needs the
+// path, so the result is kept until the next probe or manual choice. Without
+// this, a machine that has no Gemini installed would run the mdfind fallback
+// on every poll.
+let geminiTargetCache = null;
+function resolveGeminiTarget() {
+  if (!geminiTargetCache) {
+    const saved = cfg.data.geminiPath && detect.isGeminiCandidate(cfg.data.geminiPath) ? cfg.data.geminiPath : null;
+    geminiTargetCache = saved ? detect.packGemini(saved, 'saved') : detect.detectGemini();
+  }
+  return geminiTargetCache;
+}
+
+// One resolver per launch target; the launch handler routes by kind.
+function resolveTargetOf(kind) {
+  if (kind === 'cli') return resolveCliTarget();
+  return kind === 'gemini' ? resolveGeminiTarget() : resolveTarget();
 }
 
 function resolveCliTarget() {
@@ -175,6 +202,7 @@ ipcMain.handle('boot', () => ({
   companion: lastCompanionStatus || companion?.getStatus() || null,
   name: APP_NAME,
   cliTarget: resolveCliTarget(),
+  geminiTarget: resolveGeminiTarget(),
   // The directory an unset CH04 falls back to, so the card can say what
   // "default" actually means instead of leaving the user to guess.
   defaultWorkDir: launch.defaultWorkDir(),
@@ -182,12 +210,21 @@ ipcMain.handle('boot', () => ({
 }));
 
 ipcMain.handle('probe', async () => {
-  const out = { target: null, cliTarget: null, proxyBest: null, results: [], running: [], cliSessions: [], launchedPid: null };
+  geminiTargetCache = null;
+  const out = {
+    target: null, geminiTarget: null, cliTarget: null, proxyBest: null, results: [],
+    desktop: { running: [], launchedPid: null }, gemini: { running: [], launchedPid: null }, sessions: [],
+  };
 
   out.target = resolveTarget();
   log(out.target.found ? 'ok' : 'warn',
     out.target.found ? 'log.foundTarget' : 'log.noTarget',
     out.target.found ? { path: out.target.path, source: out.target.source } : undefined);
+
+  out.geminiTarget = resolveGeminiTarget();
+  log(out.geminiTarget.found ? 'ok' : 'warn',
+    out.geminiTarget.found ? 'log.foundGemini' : 'log.noGemini',
+    out.geminiTarget.found ? { path: out.geminiTarget.path, source: out.geminiTarget.source } : undefined);
 
   out.cliTarget = resolveCliTarget();
   log(out.cliTarget.found ? 'ok' : 'warn',
@@ -211,16 +248,28 @@ ipcMain.handle('probe', async () => {
       model: best.best.modelOk ? 'log.proxyOk.yes' : 'log.proxyOk.no',
     });
 
-  Object.assign(out, await processStatus());
-  if (out.launchedPid) {
-    log('ok', 'log.runningLaunched', { pid: out.launchedPid });
-  } else {
-    log(out.running.length ? 'warn' : 'ok', out.running.length ? 'log.running' : 'log.clean',
-      out.running.length && { n: out.running.length, pids: out.running.map(r => r.pid).join(', ') });
-  }
+  const status = await processStatus();
+  Object.assign(out, status);
+  logRunning('desktop', status.desktop);
+  logRunning('gemini', status.gemini);
 
   return out;
 });
+
+// CH03 narration for one desktop target: which instances are up and whether
+// the launcher itself started them. The Gemini lines name their target, so a
+// probe does not read as if the same line were logged twice.
+function logRunning(kind, s) {
+  const keys = kind === 'gemini'
+    ? { launched: 'log.runningLaunchedGemini', stale: 'log.runningGemini', clean: 'log.cleanGemini' }
+    : { launched: 'log.runningLaunched', stale: 'log.running', clean: 'log.clean' };
+  if (s.launchedPid) {
+    log('ok', keys.launched, { pid: s.launchedPid });
+    return;
+  }
+  log(s.running.length ? 'warn' : 'ok', s.running.length ? keys.stale : keys.clean,
+    s.running.length && { n: s.running.length, pids: s.running.map(r => r.pid).join(', ') });
+}
 
 // The pre-flight gate runs for both launch targets, so the scan → check →
 // report sequence lives here once.
@@ -236,16 +285,19 @@ async function runPreflight(best) {
 }
 
 ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
-  const cli = targetKind === 'cli';
-  const target = cli ? resolveCliTarget() : resolveTarget();
-  if (!target.found) return { ok: false, errKey: cli ? 'err.noCli' : 'err.noTarget' };
+  const kind = TARGET_KINDS.includes(targetKind) ? targetKind : 'desktop';
+  const cli = kind === 'cli';
+  const target = resolveTargetOf(kind);
+  if (!target.found) {
+    return { ok: false, errKey: cli ? 'err.noCli' : kind === 'gemini' ? 'err.noGemini' : 'err.noTarget' };
+  }
 
   // Refusals that need no network come first, so a client that is already up
   // is reported at once instead of after a scan and a Google round trip.
   if (!cli) {
     const running = launch.pickRunning(await launch.listProcesses(), target.path);
     if (running.length) {
-      return { ok: false, needsQuit: true, running, launchedPid: await launchedPidAmong(running), errKey: 'err.stale' };
+      return { ok: false, needsQuit: true, running, launchedPid: await launchedPidAmong(kind, running), errKey: 'err.stale' };
     }
   }
 
@@ -270,20 +322,23 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
     return { ok: true, cli: true, sessions, own, endpoint: launch.redact(best), kind: best.kind };
   }
 
-  const effectiveCdp = Boolean(cfg.data.cdpDebug || companionNeedsCdp());
+  // CDP is a Chromium feature, so the session companion exists for the
+  // Electron client only; the native Gemini shell has no DevTools port.
+  const effectiveCdp = kind === 'desktop' && Boolean(cfg.data.cdpDebug || companionNeedsCdp());
   const res = await launch.launch(best, target.path, {
+    targetKind: kind,
     cdpDebug: effectiveCdp,
     extraArgs: cfg.data.extraArgs,
   },
     msg => log('sys', 'log.raised', { msg }),
-    pid => { launchedDesktop = { pid, at: Date.now(), bootAt: bootTime(), verified: true }; });
+    pid => { launched[kind] = { pid, at: Date.now(), bootAt: bootTime(), verified: true }; });
   if (res.spawnError) {
-    forgetLaunched();
+    forgetLaunched(kind);
     log('err', 'log.spawnFail', { msg: res.spawnError.message });
     return { ok: false, errKey: 'err.noProxy' };
   }
   if (res.earlyExit) {
-    forgetLaunched();
+    forgetLaunched(kind);
     log('err', 'log.earlyExit', { code: res.earlyExit.code });
     const running = launch.pickRunning(await launch.listProcesses(), target.path);
     return { ok: false, errKey: 'err.earlyExit', earlyExit: res.earlyExit, running };
@@ -292,9 +347,9 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
   if (res.args && res.args.length) log('sys', 'log.args', { args: res.args.join(' ') });
   // Kept across restarts: a launcher reopened later still knows this client is
   // the proxied one, and does not offer to kill it as a stale instance.
-  const { pid, at, bootAt } = launchedDesktop;
-  cfg.set({ launchedDesktop: { pid, at, bootAt } });
-  if (companion && effectiveCdp) {
+  const { pid, at, bootAt } = launched[kind];
+  cfg.set({ [LAUNCHED_KEYS[kind]]: { pid, at, bootAt } });
+  if (kind === 'desktop' && companion && effectiveCdp) {
     setTimeout(() => { void companion?.syncOnce(); }, 1800).unref?.();
     setTimeout(() => { void companion?.syncOnce(); }, 4500).unref?.();
   }
@@ -323,21 +378,37 @@ ipcMain.handle('quit-instances', async (e, pids) => {
   launch.killInstances(pids || []);
   log('warn', 'log.killed', { pids: (pids || []).join(', ') });
   await sleep(500);
-  return (await processStatus()).running;
+  return processStatus();
 });
 
-ipcMain.handle('choose-target', async () => {
+// The file dialog is the same for every launch target; only its caption and
+// the Windows filter name differ.
+async function chooseExecutable(title, exeName) {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Antigravity executable',
+    title,
     properties: ['openFile'],
     filters: process.platform === 'win32'
-      ? [{ name: 'Antigravity.exe', extensions: ['exe'] }]
+      ? [{ name: exeName, extensions: ['exe'] }]
       : [{ name: 'All files', extensions: ['*'] }],
   });
-  if (r.canceled || !r.filePaths[0]) return null;
-  cfg.set({ targetPath: r.filePaths[0] });
-  log('ok', 'log.manualTarget', { path: r.filePaths[0] });
-  return r.filePaths[0];
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+}
+
+ipcMain.handle('choose-target', async () => {
+  const chosen = await chooseExecutable('Antigravity executable', 'Antigravity.exe');
+  if (!chosen) return null;
+  cfg.set({ targetPath: chosen });
+  log('ok', 'log.manualTarget', { path: chosen });
+  return chosen;
+});
+
+ipcMain.handle('choose-gemini', async () => {
+  const chosen = await chooseExecutable('Gemini executable', detect.GEMINI_EXE);
+  if (!chosen) return null;
+  cfg.set({ geminiPath: chosen });
+  geminiTargetCache = null;
+  log('ok', 'log.manualGemini', { path: chosen });
+  return chosen;
 });
 
 ipcMain.handle('choose-work-dir', async () => {
@@ -432,17 +503,11 @@ ipcMain.handle('set-proxy', (e, url) => {
 });
 
 ipcMain.handle('choose-cli', async () => {
-  const r = await dialog.showOpenDialog(win, {
-    title: 'agy executable',
-    properties: ['openFile'],
-    filters: process.platform === 'win32'
-      ? [{ name: 'agy.exe', extensions: ['exe'] }]
-      : [{ name: 'All files', extensions: ['*'] }],
-  });
-  if (r.canceled || !r.filePaths[0]) return null;
-  cfg.set({ cliPath: r.filePaths[0] });
-  log('ok', 'log.manualCli', { path: r.filePaths[0] });
-  return r.filePaths[0];
+  const chosen = await chooseExecutable('agy executable', detect.CLI_EXE);
+  if (!chosen) return null;
+  cfg.set({ cliPath: chosen });
+  log('ok', 'log.manualCli', { path: chosen });
+  return chosen;
 });
 
 ipcMain.handle('set-preflight', (e, on) => {
@@ -628,10 +693,12 @@ app.whenReady().then(() => {
       } catch { /* background check is best-effort */ }
     }, 5000);
   }
-  // A client left running by an earlier launcher run: trusted only after its
+  // Clients left running by an earlier launcher run: trusted only after their
   // start time is checked, which launchedPidAmong does on first sight.
-  const saved = cfg.data.launchedDesktop;
-  launchedDesktop = saved && Number.isInteger(saved.pid) ? { ...saved, verified: false } : null;
+  for (const kind of ['desktop', 'gemini']) {
+    const saved = cfg.data[LAUNCHED_KEYS[kind]];
+    launched[kind] = saved && Number.isInteger(saved.pid) ? { ...saved, verified: false } : null;
+  }
   companion = companionCdp.createCompanionManager({
     getConfig: () => cfg.data,
     onStatus: status => {

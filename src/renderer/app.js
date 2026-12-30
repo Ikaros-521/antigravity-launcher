@@ -60,16 +60,18 @@ function maskIp(ip) {
   return ip.length > 7 ? `${ip.slice(0, 3)}****${ip.slice(-3)}` : '****';
 }
 
-/* Two parallel launch targets, desktop client and terminal CLI. CH01 (the
-   proxy endpoint) is a fact about the machine and shared by both; everything
-   else — binary, process tree, launch state — is per target, so each side can
-   be started and relaunched without disturbing the other. */
+/* Three parallel launch targets: the Antigravity desktop client, the Gemini
+   desktop app and the terminal CLI. CH01 (the proxy endpoint) is a fact about
+   the machine and shared by all; everything else — binary, process tree,
+   launch state — is per target, so each can be started and relaunched without
+   disturbing the others. */
 const idleBar = { phase: 'idle', params: {} };
 const state = {
   platform: 'win32',
   best: null,
   profiles: {
     desktop: { target: null, running: [], launchedPid: null, bar: { ...idleBar, params: {} } },
+    gemini: { target: null, running: [], launchedPid: null, bar: { ...idleBar, params: {} } },
     cli: { target: null, sessions: [], own: [], bar: { ...idleBar, params: {} } },
   },
   tab: 'desktop',
@@ -273,22 +275,34 @@ function renderProxy() {
 
 function renderTarget() {
   const tg = cur().target;
-  const cli = state.tab === 'cli';
+  const kind = state.tab;
+  const cli = kind === 'cli';
+  // Gemini is a native app, so how its proxy gets in differs per platform;
+  // the suffix picks the matching explanation.
+  const geminiMeta = { win32: 'Win', darwin: 'Mac' }[state.platform] || 'Linux';
   // The card's buttons follow the tab: each target picks its own binary.
   els.btnChoose.hidden = cli;
   els.btnChooseCli.hidden = !cli;
   if (!tg) { setState(els.ch02, 'idle'); els.ch02Value.textContent = t('ch02.searching'); return; }
   if (!tg.found) {
     setState(els.ch02, 'fail');
-    els.ch02Value.textContent = cli ? t('ch02.cliNone') : t('ch02.none');
-    els.ch02Meta.textContent = cli ? t('ch02.cliNoneMeta') : t('ch02.noneMeta');
+    const noneKey = { cli: 'ch02.cliNone', gemini: 'ch02.geminiNone' }[kind] || 'ch02.none';
+    const metaKey = { cli: 'ch02.cliNoneMeta', gemini: 'ch02.geminiNoneMeta' }[kind] || 'ch02.noneMeta';
+    els.ch02Value.textContent = t(noneKey);
+    els.ch02Meta.textContent = t(metaKey);
     return;
   }
   setState(els.ch02, 'ok');
   els.ch02Value.textContent = tg.path;
-  els.ch02Meta.textContent = cli
-    ? t('ch02.cliOkMeta', { source: tg.source })
-    : t(tg.languageServer ? 'ch02.okMetaLs' : 'ch02.okMetaNoLs', { source: tg.source });
+  if (kind === 'gemini') {
+    els.ch02Meta.textContent = t(`ch02.geminiOkMeta${geminiMeta}`, {
+      source: tg.source, v: tg.version ? ` · v${tg.version}` : '',
+    });
+  } else if (cli) {
+    els.ch02Meta.textContent = t('ch02.cliOkMeta', { source: tg.source });
+  } else {
+    els.ch02Meta.textContent = t(tg.languageServer ? 'ch02.okMetaLs' : 'ch02.okMetaNoLs', { source: tg.source });
+  }
 }
 
 function renderRunning() {
@@ -322,7 +336,7 @@ function renderRunning() {
   if (list.some(r => r.pid === p.launchedPid)) {
     setState(els.ch03, 'ok');
     els.ch03Value.textContent = t('ch03.launched', { pid: p.launchedPid });
-    els.ch03Meta.textContent = t('ch03.launchedMeta');
+    els.ch03Meta.textContent = t(state.tab === 'gemini' ? 'ch03.launchedMetaGemini' : 'ch03.launchedMeta');
     return;
   }
   setState(els.ch03, 'fail');
@@ -351,7 +365,8 @@ function renderWorkDir() {
 function renderCompanion() {
   const c = state.companion;
   const enabled = c.soundAlerts || c.groupBadges;
-  if (els.ch05) els.ch05.hidden = state.tab === 'cli';
+  // The companion attaches over CDP, which only the Electron client offers.
+  if (els.ch05) els.ch05.hidden = state.tab !== 'desktop';
   if (els.soundToggle) els.soundToggle.setAttribute('aria-checked', String(c.soundAlerts));
   if (els.badgesToggle) els.badgesToggle.setAttribute('aria-checked', String(c.groupBadges));
   if (els.soundVolume) els.soundVolume.value = String(Math.round((c.soundVolume ?? 0.75) * 100));
@@ -807,9 +822,11 @@ const epLabel = () => state.best ? `${url(state.best)} · ${state.best.kind}` : 
 const readyBar = () => state.best
   ? { phase: 'armed', params: { target: `:${state.best.port} ${state.best.kind}` } }
   : { phase: 'noproxy', params: {} };
+// Both desktop clients report the pid they were started with; only the CLI
+// launch ends in a terminal rather than a process this launcher owns.
 function launchedBar(kind) {
-  return kind === 'desktop'
-    ? { phase: 'launched', params: { pid: state.profiles.desktop.launchedPid, target: epLabel() } }
+  return kind !== 'cli'
+    ? { phase: 'launched', params: { pid: state.profiles[kind].launchedPid, target: epLabel() } }
     : { phase: 'launched', params: { target: `${epLabel()} · ${t('launched.cli.dir')}` } };
 }
 
@@ -827,16 +844,21 @@ function settleProfile(kind) {
 }
 
 // What is running changes without the user touching this window — they close
-// Antigravity, end an agy session — so CH03 is repainted from a fresh reading
-// of the process table rather than from what the launcher last started.
+// Antigravity or Gemini, end an agy session — so CH03 is repainted from a
+// fresh reading of the process table rather than from what the launcher last
+// started. Main reports one block per desktop target plus the CLI sessions.
 function applyStatus(s, render = true) {
-  const d = state.profiles.desktop;
-  d.running = s.running || [];
-  d.launchedPid = s.launchedPid || null;
+  for (const kind of Object.keys(state.profiles)) {
+    const p = state.profiles[kind];
+    const own = s[kind];
+    if (!own) continue;
+    p.running = own.running || [];
+    p.launchedPid = own.launchedPid || null;
+  }
   const c = state.profiles.cli;
   c.sessions = s.sessions || [];
   c.own = c.own.filter(pid => c.sessions.some(r => r.pid === pid));
-  settleProfile('desktop'); settleProfile('cli');
+  for (const kind of Object.keys(state.profiles)) settleProfile(kind);
   if (render) { renderRunning(); renderBar(); }
 }
 
@@ -851,7 +873,7 @@ async function refreshStatus() {
 function syncTargetSeg() {
   els.targetSeg.querySelectorAll('[data-target]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.target === state.tab)));
-  if (els.ch05) els.ch05.hidden = state.tab === 'cli';
+  if (els.ch05) els.ch05.hidden = state.tab !== 'desktop';
 }
 
 function renderTunnel() {
@@ -1064,7 +1086,9 @@ async function doProbe() {
   // One endpoint arms both launch targets: the proxy scan is shared.
   for (const p of Object.values(state.profiles)) if (p.bar.phase !== 'launching') p.bar = readyBar();
   applyStatus(res, false);
+  // One endpoint arms all three launch targets: the proxy scan is shared.
   state.profiles.desktop.target = res.target;
+  state.profiles.gemini.target = res.geminiTarget || null;
   state.profiles.cli.target = res.cliTarget || null;
   repaint();
 
@@ -1087,11 +1111,12 @@ window.launcher.onCandidate(c => {
 });
 
 function doLaunch() {
-  const cli = state.tab === 'cli';
+  const kind = state.tab;
   const p = cur();
-  if (cli && p.target && !p.target.found) {
-    p.bar = { phase: 'failed', params: { target: t('err.blockedCli') } };
-    pushLog('err', 'err.blockedCli');
+  if (kind !== 'desktop' && p.target && !p.target.found) {
+    const key = kind === 'cli' ? 'err.blockedCli' : 'err.blockedGemini';
+    p.bar = { phase: 'failed', params: { target: t(key) } };
+    pushLog('err', key);
     renderBar();
     return;
   }
@@ -1134,7 +1159,8 @@ async function launchNow() {
     // Already up through this launcher: nothing to quit, so just show it.
     p.bar = p.launchedPid ? launchedBar(kind) : { phase: 'stale', params: { target: t(r.errKey) } };
   } else {
-    p.bar = { phase: 'failed', params: { target: t(r.errKey || 'err.noProxy') } };
+    // The early-exit text names the client, since the fix is to quit that app.
+    p.bar = { phase: 'failed', params: { target: t(r.errKey || 'err.noProxy', { app: kind === 'gemini' ? 'Gemini' : 'Antigravity' }) } };
   }
   renderRunning(); renderBar();
 }
@@ -1177,10 +1203,18 @@ els.aboutModal.querySelectorAll('[data-external]').forEach(btn =>
   btn.addEventListener('click', () => window.launcher.openExternal(btn.dataset.external)));
 
 $('btnRetarget').addEventListener('click', doProbe);
-$('btnChoose').addEventListener('click', async () => {
-  const p = await window.launcher.chooseTarget();
-  if (p) { state.profiles.desktop.target = { found: true, path: p, source: 'manual', languageServer: null }; state.tab = 'desktop'; syncTargetSeg(); renderTarget(); }
-});
+  // The card's "choose" button serves both desktop targets: the dialog and
+  // the profile it fills in follow the tab that was active when it was clicked.
+  const kind = state.tab;
+  $('btnChoose').addEventListener('click', async () => {
+    const gemini = kind === 'gemini';
+    const p = gemini ? await window.launcher.chooseGemini() : await window.launcher.chooseTarget();
+    if (!p) return;
+    state.profiles[kind].target = gemini
+      ? { found: true, kind: 'gemini', path: p, source: 'manual', version: null }
+      : { found: true, path: p, source: 'manual', languageServer: null };
+    state.tab = kind; syncTargetSeg(); renderTarget();
+  });
 $('btnChooseCli').addEventListener('click', async () => {
   const p = await window.launcher.chooseCli();
   if (p) {
@@ -1336,6 +1370,7 @@ document.querySelectorAll('.winctl button').forEach(b =>
   state.companion.groupBadges = info.config.groupBadges !== false;
   if (info.companion) state.companion.status = info.companion;
   renderCompanion();
+  state.profiles.gemini.target = info.geminiTarget || null;
   state.profiles.cli.target = info.cliTarget || null;
   // Always opens on the desktop client; the tab is a per-session choice.
   syncTargetSeg();

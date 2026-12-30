@@ -35,10 +35,12 @@ function listProcesses() {
   });
 }
 
-// Instances of the desktop client. A CLI path has nothing to report here: its
-// sessions belong to the user's terminals and are never stale instances.
-function pickRunning(list, targetPath) {
-  const base = (targetPath ? path.basename(targetPath) : 'Antigravity').toLowerCase();
+// Instances of the desktop clients. A CLI path has nothing to report here: its
+// sessions belong to the user's terminals and are never stale instances. An
+// unlocated target still falls back to its conventional process name, so an
+// instance that was started from elsewhere is not silently ignored.
+function pickRunning(list, targetPath, fallbackName = 'Antigravity') {
+  const base = (targetPath ? path.basename(targetPath) : fallbackName).toLowerCase();
   if (isCliName(base)) return [];
   const isTarget = name => name.toLowerCase() === base;
   return list.filter(p => isTarget(p.name) && p.pid !== process.pid);
@@ -98,16 +100,28 @@ const NO_PROXY_VALUE = Array.from(new Set(
     .join(',').split(',').map(s => s.trim()).filter(Boolean),
 )).join(',');
 
-function buildEnv(ep) {
+function buildEnv(ep, { targetKind = 'desktop', platform = process.platform, env = process.env } = {}) {
   const http = urlFor(ep, 'http');
   const socks = urlFor(ep, 'socks5');
-  return {
+  const out = {
     HTTP_PROXY: http, HTTPS_PROXY: http,
     http_proxy: http, https_proxy: http,
     ALL_PROXY: socks, all_proxy: socks,
     NO_PROXY: NO_PROXY_VALUE,
     no_proxy: NO_PROXY_VALUE,
   };
+  // Gemini's Windows shell hosts WebView2, whose browser process takes Chromium
+  // switches from this variable rather than from the host's argv. The env block
+  // is then the one injection path for the whole app. The macOS shell has no
+  // equivalent (its WKWebView follows the system proxy), so nothing is set there.
+  if (targetKind === 'gemini' && platform === 'win32') {
+    const existing = env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS || '';
+    const mine = `--proxy-server=http://${ep.host}:${ep.port} --proxy-bypass-list=localhost;127.0.0.1;[::1]`;
+    // Appended last on purpose: the proxy flags are managed here, and a later
+    // duplicate switch wins.
+    out.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = existing ? `${existing} ${mine}` : mine;
+  }
+  return out;
 }
 
 function buildProxyCommands(ep) {
@@ -292,7 +306,7 @@ function raiseWindow(pid, appName, onResult) {
     args = ['-e', `tell application "${(appName || 'Antigravity')}" to activate`];
   } else {
     cmd = 'wmctrl';
-    args = ['-a', 'Antigravity'];
+    args = ['-a', appName || 'Antigravity'];
   }
   try {
     const p = spawn(cmd, args, { detached: false, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
@@ -339,7 +353,10 @@ function parseExtraArgs(str) {
 // first, then the CDP debug flags, then whatever the user appended last (a
 // later duplicate of a Chromium switch wins, so appending lets the user
 // override any of the above deliberately).
-function buildLaunchArgs(ep, { cdpDebug = false, extraArgs = '' } = {}) {
+// Gemini gets none of it: the native shell does not read Chromium switches,
+// and its WebView2 is steered through the environment in buildEnv instead.
+function buildLaunchArgs(ep, { cdpDebug = false, extraArgs = '', targetKind = 'desktop' } = {}) {
+  if (targetKind === 'gemini') return [];
   const args = [];
   if (ep) {
     args.push(
@@ -356,8 +373,9 @@ function buildLaunchArgs(ep, { cdpDebug = false, extraArgs = '' } = {}) {
 }
 
 async function launch(ep, targetPath, opts, onRaise, onSpawn) {
-  const env = { ...process.env, ...buildEnv(ep) };
-  const args = buildLaunchArgs(ep, opts);
+  const targetKind = opts.targetKind || 'desktop';
+  const env = { ...process.env, ...buildEnv(ep, { targetKind }) };
+  const args = buildLaunchArgs(ep, { ...opts, targetKind });
   const child = spawn(targetPath, args, {
     env,
     cwd: path.dirname(targetPath),
@@ -386,7 +404,9 @@ async function launch(ep, targetPath, opts, onRaise, onSpawn) {
   // no window.
   await new Promise(r => setTimeout(r, 900));
   if (exitInfo) return { pid: child.pid, spawnError: null, earlyExit: exitInfo, args };
-  const appName = path.basename(path.dirname(path.dirname(targetPath)), '.app');
+  const appName = process.platform === 'darwin'
+    ? path.basename(path.dirname(path.dirname(targetPath)), '.app')
+    : (targetKind === 'gemini' ? 'Gemini' : 'Antigravity');
   raiseWindow(child.pid, appName, msg => { if (onRaise) onRaise(msg); });
   return { pid: child.pid, spawnError: null, args };
 }
