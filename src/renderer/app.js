@@ -25,7 +25,7 @@ const els = {
   proxyForm: $('proxyForm'), proxyInput: $('proxyInput'),
   proxyApply: $('proxyApply'), proxyClear: $('proxyClear'),
   launchBar: $('launchBar'), lbKey: $('lbKey'), lbCn: $('lbCn'), lbTarget: $('lbTarget'),
-  preflightToggle: $('preflightToggle'),
+  preflightToggle: $('preflightToggle'), guardToggle: $('guardToggle'),
   cdpToggle: $('cdpToggle'), argsInput: $('argsInput'), argsApply: $('argsApply'),
   argsClear: $('argsClear'), argsPreview: $('argsPreview'), argsCopy: $('argsCopy'),
   consoleBody: $('consoleBody'), envGrid: $('envGrid'),
@@ -874,6 +874,9 @@ function syncTargetSeg() {
   els.targetSeg.querySelectorAll('[data-target]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.target === state.tab)));
   if (els.ch05) els.ch05.hidden = state.tab !== 'desktop';
+  // The guard is for Gemini's own OAuth, which only the macOS client was
+  // measured on; elsewhere the switch would promise something untested.
+  if (els.guardToggle) els.guardToggle.hidden = state.tab !== 'gemini' || state.platform !== 'darwin';
 }
 
 function renderTunnel() {
@@ -1188,6 +1191,13 @@ els.preflightToggle.addEventListener('click', async e => {
   els.preflightToggle.setAttribute('aria-checked', String(next));
   await window.launcher.setPreflight(next);
 });
+els.guardToggle.addEventListener('click', async e => {
+  e.stopPropagation();
+  const next = els.guardToggle.getAttribute('aria-checked') !== 'true';
+  els.guardToggle.setAttribute('aria-checked', String(next));
+  // A missing proxy client is reported by the main process in the console.
+  await window.launcher.setGeminiTunGuard(next);
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (!els.aboutModal.hidden) { els.aboutModal.hidden = true; return; }
@@ -1357,6 +1367,7 @@ document.querySelectorAll('.winctl button').forEach(b =>
   els.aboutVersion.textContent = `v${info.appVersion}`;
   if (info.config.proxyUrl) els.proxyInput.value = info.config.proxyUrl;
   els.preflightToggle.setAttribute('aria-checked', String(info.config.preflight !== false));
+  if (els.guardToggle) els.guardToggle.setAttribute('aria-checked', String(!!info.config.geminiTunGuard));
   els.cdpToggle.setAttribute('aria-checked', String(!!info.config.cdpDebug));
   els.argsInput.value = info.config.extraArgs || '';
   state.launchArgs = info.launchArgs || [];

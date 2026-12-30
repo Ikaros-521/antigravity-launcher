@@ -14,6 +14,9 @@ const DEFAULT_CONFIG = {
   cliPath: null,
   launchedDesktop: null,
   launchedGemini: null,
+  // Lends Gemini TUN for its sign-in / token refreshes through the proxy
+  // client's controller (macOS, Clash Verge Rev). Off until the user opts in.
+  geminiTunGuard: false,
   cdpDebug: false,
   extraArgs: '',
   soundAlerts: true,

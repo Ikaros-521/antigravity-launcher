@@ -4,7 +4,7 @@
 
 A process-local proxy launcher for the Google Antigravity desktop client, the **Gemini desktop app** and the `agy` CLI. It gives the target and its child processes their own proxy environment instead of putting the whole machine behind TUN.
 
-支持 Windows / macOS / Linux。不开 TUN，不改系统代理，不需要管理员权限。
+支持 Windows / macOS / Linux。不开 TUN，不改系统代理，不需要管理员权限。唯一的例外是 macOS 上的 Gemini 桌面应用：它每次启动时和约每 50 分钟一次的 token 刷新（登录同理）由内嵌 curl 直连发出，任何进程级代理都够不着，这几步需要 TUN——用 Clash Verge Rev 的话可以让启动器的「守护」开关代劳，见 [Gemini 桌面应用有什么不同](#gemini-桌面应用有什么不同)。
 
 > **升级推荐 / Recommended Upgrade**：想要「代理启动器 + 更多日常开发工具」一体化体验？欢迎使用作者后续推出的 **[Orbit Toolbox (`Ikaros-521/orbit-tools`)](https://github.com/Ikaros-521/orbit-tools)**——已完整内置本启动器全部功能（`Ctrl+Shift+G` 一键呼出），并额外提供 AI 对话、截图悬浮 / OCR、剪贴板历史、JSON 编辑器、编码转换、色彩工坊、备忘录、端口进程管理等十余款可插拔便捷工具。
 
@@ -46,16 +46,31 @@ Antigravity 不是一整个进程。真正发请求的是 `resources/bin/languag
 
 ### Gemini 桌面应用有什么不同
 
-Gemini 桌面应用不是 Electron 程序：macOS 上是原生 Swift 应用（内嵌 WKWebView），Windows 上是原生外壳套 WebView2，它还自带一份 `agy`。所以同一套环境变量注入对它**部分生效**，具体看平台：
+Gemini 桌面应用不是 Electron 程序：macOS 上是原生 Swift 应用（内嵌 WKWebView），Windows 上是原生外壳套 WebView2，它还自带一份 `agy`。它内部同时有多套网络栈，对代理的态度各不相同。下表是 macOS v1.159.4 上对照进程连接、系统日志和应用自己的诊断日志（`~/Library/Caches/com.google.GeminiMacOS/Logs/diagnostic-*.log`）得出的结果：
 
 | 层 | 怎么找代理 | 本工具能否注入 |
 |---|---|---|
-| 内嵌 gRPC（Gemini 后端的主要通道） | 读 `grpc_proxy` / `https_proxy` / `http_proxy` | ✅ 环境变量 |
+| 内嵌 gRPC（登录后的主要通道） | 读 `grpc_proxy` / `https_proxy` / `http_proxy` | ✅ 环境变量 |
 | 自带的 `agy`（Go） | 只读环境变量 | ✅ 环境变量 |
-| Windows 上的 WebView2 界面 | 系统代理，或 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` | ✅ 本工具会写入该变量（`--proxy-server`） |
-| macOS 上的 WKWebView 网页内容 | **只读系统代理** | ❌ 进程内无法覆盖 |
+| NSURLSession / WKWebView 网页内容 | 只读系统代理 | —（跟随系统代理） |
+| Windows 上的 WebView2 界面 | 系统代理，或 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` | ✅ 本工具会写入该变量（`--proxy-server`），**尚未实测** |
+| **ArgoLib 内嵌 curl：OAuth 换取 token、token 刷新** | **不读环境变量，也不读系统代理，一律直连** | ❌ |
 
-实际影响：macOS 上 Gemini 的对话、Agent 能力走代理没问题；应用内嵌的网页登录、网页预览这类 WKWebView 内容仍跟随系统代理——如果系统没开代理，这部分可能加载不出来，这是 macOS 的限制而不是本工具漏了什么。Gemini 没有 CDP，所以「CDP 调试」开关、自定义启动参数和 CH05 会话增强对它不生效，只对 Antigravity 桌面端有效。
+最后一行是关键。macOS 上 Gemini 的登录流程是：应用起一个本地回环服务接收授权码 → 浏览器完成 Google 登录并回传 → 应用用内嵌 curl 把授权码换成 token。前两步都没问题，第三步直连 `*.googleapis.com:443`，在只开系统代理或只用本工具注入环境变量的机器上会超时（应用日志：`Exchanging authorization code → Remapped curl code 28 → Failed to exchange auth code`），界面退回欢迎页。二进制里有一个由服务端 feature flag（`LaunchBehavior__enable_proxy_resolver`）控制的代理解析器，能读系统代理，但目前并未默认开启，本地也无法覆盖。
+
+更要紧的是 token 刷新走的是同一条路。Gemini **每次启动都会强制刷新一次 access token**（应用日志：`Requesting credential refresh ... refresh_mode=kForce ... reason=init`），所以"登录"并不只是第一次：每一次打开 Gemini 都要重新走一遍这条直连 curl。2026-12-30 在 macOS 上实测：开着 TUN 直接启动 → 刷新成功（`Request ...: 200`，并预约 50 分钟后续期）→ 关闭 TUN 后聊天正常；TUN 关闭状态下启动 → `Refreshing access token → Remapped curl code 28 → Failed to obtain access token`，随后用户状态、配额、工具列表全部超时，聊天窗口只报「出了点问题」——直接启动和从本工具的「Gemini」标签启动结果相同，与注入的环境变量无关。
+
+续期同样如此（已实测）：token 约每 50 分钟续期一次（`Scheduling access token refresh in 49m57s`），走的是同一个直连 curl。2026-12-30 的一次实测：开着 TUN 启动、随后关闭 TUN，50 分钟后续期准时触发（`reason=credential_refresh_timer`），立刻 `Remapped curl code 28 → Failed to refresh access token`，之后每隔约 55 秒重试一次、全部失败。也就是说关闭 TUN 后大约能连续用到当前 token 过期（启动后约 1 小时）：同一次实测里，启动 60 分钟后日志转为 `Failed to obtain access token`、`Punctual OAuth token missing or expired`，需要 token 的请求全部超时，聊天会再次报「出了点问题」。届时开一下 TUN 等它的下一次重试（与启动时那次刷新是同一个请求），或重新走一遍上面的步骤。
+
+结论：**每次启动 Gemini 和之后约每 50 分钟一次的 token 续期都需要 TUN**，本工具注入的环境变量替代不了这两步；其余时间的流量走系统代理。登录后起作用的是系统代理：Gemini 的主要流量（Chromium net、NSURLSession、WKWebView）只跟随 macOS 系统代理，本工具注入的环境变量额外覆盖其中的 gRPC 与内置 `agy`。如果代理客户端没开系统代理、只有本地端口，这些流量会直连，启动器会在探测和启动时给出提示。
+
+**让启动器替你开关 TUN：「守护」。** 用 Clash Verge Rev 的话，不必每小时手动切一次 TUN：「Gemini」标签的启动条上有一个「守护」开关（默认关闭），打开后启动器会盯着 Gemini 的诊断日志，在登录、每次启动的 token 刷新和每 50 分钟的续期开始的瞬间，通过 Clash Verge 的本地控制接口（mihomo external controller）把 TUN 打开，拿到 token 的那一刻再关掉，通常只开几秒。它不修改 Clash Verge 的任何设置——Clash Verge 界面里的 TUN 开关保持关闭，你自己开着的 TUN 也不会被动；退出启动器前若 TUN 正开着，会先关掉再退出。找不到可控制的代理客户端时会在日志里说明；连续 3 次没拿到 token 就停止自动开关，等 Gemini 下次启动再试。其他代理客户端目前不做自动识别。推荐步骤：
+
+1. 用 Clash Verge Rev：在「Gemini」标签的启动条打开「守护」，TUN 由启动器代劳，下面两步可以省略；
+2. 否则：代理客户端开启 TUN / 增强模式；
+3. 启动 Gemini（本工具的「Gemini」标签或任意方式），等它进入主界面，再关闭 TUN，**保持系统代理开启**，可以连续使用约 1 小时；续期时再开一下 TUN，下次重新打开 Gemini 时重复这一步。
+
+「Gemini」标签在 macOS 上能做的是：定位并以注入代理环境变量的方式拉起 Gemini（让 gRPC 与内置 `agy` 走代理），用「守护」替它开关 TUN，以及识别 `Gemini.app` 自带的 `agy` 供 CLI 标签使用。Windows 版由 WebView2 承载网页登录，理论上环境变量加浏览器参数可以覆盖，等有 Windows 实测结果再更新这一节。Gemini 没有 CDP，所以「CDP 调试」开关、自定义启动参数和 CH05 会话增强对它不生效，只对 Antigravity 桌面端有效。
 
 ## 它做什么
 

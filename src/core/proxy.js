@@ -498,6 +498,6 @@ async function fetchIpInfo(ep) {
 module.exports = {
   scan, classify, buildCandidates, parseProxyUrl,
   httpConnect, socks5Connect, pingTargets, fetchIpInfo,
-  httpsOverProxy, checkGoogle,
+  httpsOverProxy, checkGoogle, macSystemProxy,
   LOGIN_TARGET, MODEL_TARGET, PING_TARGETS, DEFAULT_CANDIDATES, PREFLIGHT_TARGET,
 };

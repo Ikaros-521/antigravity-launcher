@@ -10,6 +10,8 @@ const MLog = require('./core/mlog');
 const { Market } = require('./core/market');
 const { UpdateManager, RELEASES_PAGE_URL } = require('./core/updater');
 const companionCdp = require('./core/companion-cdp');
+const tun = require('./core/tun');
+const { createGuard } = require('./core/gemini-guard');
 
 let win = null;
 let cfg = null;
@@ -26,6 +28,10 @@ const LAUNCHED_KEYS = { desktop: 'launchedDesktop', gemini: 'launchedGemini' };
 const TARGET_KINDS = ['desktop', 'gemini', 'cli'];
 let companion = null;
 let lastCompanionStatus = null;
+// The Gemini guard and the proxy client's controller it drives; the
+// controller lookup is cached (undefined = not looked yet, null = none found).
+let guard = null;
+let guardController;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const bootTime = () => Date.now() - os.uptime() * 1000;
@@ -209,6 +215,57 @@ ipcMain.handle('boot', () => ({
   state: win ? winState() : { maximized: false, fullscreen: false, minimized: false, visible: true },
 }));
 
+// The macOS client does all of its OAuth over an embedded curl that connects
+// directly — neither the env block nor the system proxy reaches it. That
+// covers sign-in, the token refresh it forces at every start (reason=init)
+// and the ~50-min renewal (same oauth_credential.cc:720 call), so a Gemini
+// started without TUN has no access token and every request ends in
+// "something went wrong"; with TUN off at a renewal the old token simply
+// runs out about an hour after the start. In between, the system proxy
+// carries the app and TUN can be off.
+//
+// Its other transports (Chromium net, NSURLSession, WKWebView) follow the
+// macOS system proxy and nothing else, so an endpoint that was found by
+// scanning ports or typed in by hand leaves them connecting directly.
+function geminiMacHints() {
+  if (process.platform !== 'darwin') return;
+  log('warn', 'log.geminiTun');
+  if (!proxy.macSystemProxy().length) log('warn', 'log.geminiSysProxy');
+}
+
+// The guard switches TUN on for exactly those moments through the proxy
+// client's own controller (Clash Verge Rev is found automatically) and off
+// again once Gemini has its token, so neither the start nor the hourly
+// renewal needs a hand on the TUN switch. Off by default: it does flip a
+// whole-machine setting, if only for seconds.
+const GEMINI_LOG_DIR = () => path.join(os.homedir(), 'Library', 'Caches', 'com.google.GeminiMacOS', 'Logs');
+
+async function ensureGuard() {
+  if (process.platform !== 'darwin' || !cfg.data.geminiTunGuard) {
+    if (guard) { void guard.stop(); guard = null; }
+    return null;
+  }
+  if (guard) return guard;
+  if (guardController === undefined) guardController = await tun.findController();
+  if (!guardController) { log('warn', 'log.guardNoClient'); return null; }
+  guard = createGuard({
+    controller: guardController,
+    request: tun.request,
+    logDir: GEMINI_LOG_DIR(),
+    onLog: (level, k, p) => log(level, k, p),
+  });
+  guard.start();
+  log('ok', 'log.guardStarted', { client: guardController.source, v: guardController.version });
+  return guard;
+}
+
+ipcMain.handle('set-gemini-tun-guard', async (e, on) => {
+  cfg.set({ geminiTunGuard: !!on });
+  log('ok', on ? 'log.guardEnabled' : 'log.guardDisabled');
+  const g = await ensureGuard();
+  return { enabled: cfg.data.geminiTunGuard, active: !!g };
+});
+
 ipcMain.handle('probe', async () => {
   geminiTargetCache = null;
   const out = {
@@ -225,6 +282,9 @@ ipcMain.handle('probe', async () => {
   log(out.geminiTarget.found ? 'ok' : 'warn',
     out.geminiTarget.found ? 'log.foundGemini' : 'log.noGemini',
     out.geminiTarget.found ? { path: out.geminiTarget.path, source: out.geminiTarget.source } : undefined);
+  // geminiMacHints: why Gemini needs TUN (sign-in and token refresh), and
+  // whether the app's other traffic can follow a proxy at all.
+  if (out.geminiTarget.found) geminiMacHints();
 
   out.cliTarget = resolveCliTarget();
   log(out.cliTarget.found ? 'ok' : 'warn',
@@ -311,6 +371,9 @@ ipcMain.handle('launch', async (e, { targetKind = 'desktop' } = {}) => {
     log('sys', 'log.preflightSkip');
   }
   emit('launch:stage', 'spawning');
+  // Gemini on macOS keeps needing TUN at every start (forced token refresh);
+  // the system-proxy line is about its remaining traffic.
+  if (kind === 'gemini' && process.platform === 'darwin') geminiMacHints();
 
   if (cli) {
     log('ok', 'log.foundCli', { path: target.path, source: target.source });
@@ -717,13 +780,27 @@ app.whenReady().then(() => {
   });
   createWindow();
   if (process.versions.electron) companion.start(3500);
+  // A remembered guard setting comes back after the window is up.
+  if (cfg.data.geminiTunGuard) setTimeout(() => { void ensureGuard(); }, 1500).unref?.();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
     else bringToForeground();
   });
 });
 
-app.on('before-quit', () => { companion?.stop(); });
+let quitAfterRestore = false;
+app.on('before-quit', e => {
+  companion?.stop();
+  // TUN the guard switched on must not outlive the launcher; hold the quit
+  // for the one request that switches it back off.
+  if (guard && guard.state().pulsing && !quitAfterRestore) {
+    e.preventDefault();
+    quitAfterRestore = true;
+    void guard.stop().finally(() => app.quit());
+  } else if (guard) {
+    void guard.stop();
+  }
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 // An install in flight when the window closes: abort it so no orphaned
 // download keeps running after the app is gone.

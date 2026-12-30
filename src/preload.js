@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('launcher', {
   getProxyCommands: () => ipcRenderer.invoke('get-proxy-commands'),
   setProxy: url => ipcRenderer.invoke('set-proxy', url),
   setPreflight: on => ipcRenderer.invoke('set-preflight', on),
+  setGeminiTunGuard: on => ipcRenderer.invoke('set-gemini-tun-guard', on),
   setLaunchArgs: patch => ipcRenderer.invoke('set-launch-args', patch),
   setCompanionConfig: patch => ipcRenderer.invoke('set-companion-config', patch),
   openExternal: url => ipcRenderer.invoke('open-external', url),
